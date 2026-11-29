@@ -306,6 +306,9 @@ class Route
             $this->response->withStatus($exception->getCode())
                 ->setContentType(Response::TYPE_JSON)
                 ->setBody($exception->getMessage());
+            foreach ($exception->headers() as $name => $value) {
+                $this->response->addHeader($name, $value);
+            }
         } elseif ($exception instanceof MessageException) {
             $this->response->withStatus($exception->getCode())
                 ->setBody($exception->getMessage());

@@ -1,4 +1,25 @@
-# Upgrading to the next noirapi/framework release
+# Upgrading to noirapi/framework 2.10
+
+No code changes are needed. Apps with an MCP server (or the authorization server) on `PdoStore` and MySQL/MariaDB
+should widen the `resource` columns before tokens name several resources. A longer value doesn't fit `varchar(255)`
+(use your prefix if `PdoStore` has another one):
+
+```sql
+ALTER TABLE `oauth_codes` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';
+ALTER TABLE `oauth_grants` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';
+```
+
+SQLite doesn't enforce the length, so no change is needed there. Worth knowing:
+
+- **`McpApplication` extends the new `OAuthApplication`**, which declares `oauth()`, `store()` and `account()`.
+  Implementations don't change.
+- **`Grant` has a trailing `$client`** (the app's client_id). A project's own `Store` can fill it in
+  `grantByAccess()`, `grantByRefresh()` and `grants()`; without it, `$client` is `''`.
+- **`Routes::register()` serves the protected resource metadata with one route**,
+  `/.well-known/oauth-protected-resource[/{resource:.+}]`, instead of two. A project route under that prefix would
+  clash.
+
+# Upgrading to noirapi/framework 2.8
 
 No code changes are needed, but to keep a known user's browser past the new per-e-mail limit, pass the
 `KnownDevices::COOKIE` cookie to `PasswordProvider::verifyThrottled()` and call `KnownDevices::remember()` after a

@@ -57,6 +57,9 @@ class SQLiteSessionHandler extends AbstractSessionHandler
         $stmt = $this->pdo->prepare('SELECT data, last_activity FROM sessions WHERE id = ?');
         $stmt->execute([$id]);
         $row = $stmt->fetch();
+        // End the read: an open SELECT holds its snapshot, and the DELETE below can't upgrade a snapshot that another
+        // connection has written past. SQLite then answers "database is locked" at once, whatever busy_timeout says.
+        $stmt->closeCursor();
 
         if (! $row) {
             return null;

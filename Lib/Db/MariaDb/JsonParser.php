@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Noirapi\Lib\Db\MariaDb;
 
+use RuntimeException;
+
 /**
  * Strict RFC 8259 JSON text into JsonNode values that keep each scalar's text and each object's and array's text as
  * written (MariaDB's JSON_QUERY returns it unchanged).
@@ -13,13 +15,18 @@ namespace Noirapi\Lib\Db\MariaDb;
 final class JsonParser
 {
     private const string NUMBER = '/\G-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?/';
-    private const string STRING = '/\G"(?:[^"\\\\\x00-\x1f]|\\\\(?:["\\\\\/bfnrt]|u[0-9a-fA-F]{4}))*"/u';
+    /** What ends a run of plain characters in a string: its closing quote, an escape, or a control character. */
+    private const string STOPS = "\"\\\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+        . "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
 
     /**
      * The value of a whole JSON text, or null when it is not one.
      */
     public static function parse(string $json): ?JsonNode
     {
+        if (! mb_check_encoding($json, 'UTF-8')) {
+            return null;
+        }
         $pos = 0;
         $node = self::value($json, $pos);
         self::space($json, $pos);
@@ -105,14 +112,62 @@ final class JsonParser
                 return JsonNode::scalar($word);
             }
         }
+        if (($json[$pos] ?? '') === '"') {
+            return self::string($json, $pos);
+        }
         $match = [];
-        if (preg_match(self::STRING, $json, $match, 0, $pos) === 1 || preg_match(self::NUMBER, $json, $match, 0, $pos) === 1) {
-            $pos += strlen($match[0]);
+        $found = preg_match(self::NUMBER, $json, $match, 0, $pos);
+        if ($found === false) {
+            // an engine error is not an answer: "no match" would make valid JSON read as invalid
+            throw new RuntimeException('JSON number: ' . preg_last_error_msg());
+        }
+        if ($found === 0) {
+            return null;
+        }
+        $pos += strlen($match[0]);
 
-            return JsonNode::scalar($match[0]);
+        return JsonNode::scalar($match[0]);
+    }
+
+    /**
+     * A string, scanned without a regex: a pattern repeated once per character runs out of PCRE's stack on long
+     * strings (8 KB with JIT), which would make valid JSON read as invalid.
+     */
+    private static function string(string $json, int &$pos): ?JsonNode
+    {
+        $start = $pos++;
+        while (true) {
+            $pos += strcspn($json, self::STOPS, $pos);
+            $char = $json[$pos] ?? '';
+            if ($char === '"') {
+                $pos++;
+
+                return JsonNode::scalar(substr($json, $start, $pos - $start));
+            }
+            if ($char !== '\\' || ! self::escape($json, $pos)) {
+                return null;   // a control character, a bad escape, or the end of the text
+            }
+        }
+    }
+
+    /**
+     * Steps over the escape at $pos (`\n`, `\u00e9`, ...) when it is one JSON allows.
+     */
+    private static function escape(string $json, int &$pos): bool
+    {
+        if (strspn($json, '"\\/bfnrt', $pos + 1, 1) === 1) {
+            $pos += 2;
+
+            return true;
+        }
+        $hex = substr($json, $pos + 2, 4);
+        if (($json[$pos + 1] ?? '') === 'u' && strspn($hex, '0123456789abcdefABCDEF') === 4) {
+            $pos += 6;
+
+            return true;
         }
 
-        return null;
+        return false;
     }
 
     private static function space(string $json, int &$pos): void

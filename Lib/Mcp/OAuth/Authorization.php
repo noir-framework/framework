@@ -51,7 +51,9 @@ final readonly class Authorization
     }
 
     /**
-     * The rest of the request (query or form fields) for $client, checked.
+     * The rest of the request (query or form fields) for $client, checked. `resource` may name several resources
+     * (RFC 8707): as a list, space-separated, or repeated in the query string (use query() for that, since PHP's own
+     * parsing keeps only the last one).
      *
      * @param array<array-key, mixed> $data
      * @throws OAuthError
@@ -62,9 +64,11 @@ final readonly class Authorization
     {
         $text = static fn (string $key): string => is_string($data[$key] ?? null) ? (string) $data[$key] : '';
         self::checkFlow($text('response_type'), $text('code_challenge_method'), $text('code_challenge'), $text('state'));
-        $resource = rtrim($text('resource'), '/');
-        if ($resource !== '' && $resource !== $this->config->resource()) {
-            throw new OAuthError('invalid_target', 'This server only issues tokens for ' . $this->config->resource());
+        $resources = self::resources($data['resource'] ?? null);
+        $unknown = array_diff($resources, $this->config->resources());
+        if ($unknown !== []) {
+            throw new OAuthError('invalid_target', 'This server only issues tokens for '
+                . implode(', ', $this->config->resources()));
         }
         // Scopes this server does not have are left out (RFC 6749 3.3 lets the server grant less than asked).
         $known = array_values(array_intersect(explode(' ', $text('scope')), $this->config->scopes));
@@ -75,8 +79,56 @@ final readonly class Authorization
             $text('code_challenge'),
             $text('state'),
             $known === [] ? $this->config->scope() : implode(' ', array_unique($known)),
-            $resource === '' ? $this->config->resource() : $resource,
+            $resources === [] ? $this->config->defaultResource() : implode(' ', $resources),
         );
+    }
+
+    /**
+     * The fields of a raw query string (or form-encoded body), with a field that appears more than once (`resource`,
+     * RFC 8707) as a list of its values; a field written once stays a string.
+     *
+     * @return array<string, string|list<string>>
+     *
+     * @psalm-pure
+     */
+    public static function query(string $query): array
+    {
+        $fields = [];
+        foreach (explode('&', $query) as $pair) {
+            if ($pair === '') {
+                continue;
+            }
+            $parts = explode('=', $pair, 2);
+            $key = urldecode($parts[0]);
+            $value = urldecode($parts[1] ?? '');
+            $fields[$key] = isset($fields[$key]) ? [...(array) $fields[$key], $value] : $value;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * The resource URLs a request names (a string, possibly space-separated, or a list of strings), without a
+     * trailing slash, each once.
+     *
+     * @return list<string>
+     *
+     * @psalm-pure
+     */
+    public static function resources(mixed $sent): array
+    {
+        $values = is_array($sent) ? array_filter($sent, is_string(...)) : (is_string($sent) ? [$sent] : []);
+        $urls = [];
+        foreach ($values as $value) {
+            foreach (explode(' ', $value) as $url) {
+                $url = rtrim($url, '/');
+                if ($url !== '' && ! in_array($url, $urls, true)) {
+                    $urls[] = $url;
+                }
+            }
+        }
+
+        return $urls;
     }
 
     /**

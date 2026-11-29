@@ -7,32 +7,42 @@ namespace Noirapi\Lib\Mcp\Http;
 use Noirapi\Config;
 use Noirapi\Lib\Attributes\SkipCsrf;
 use Noirapi\Lib\Controller;
-use Noirapi\Lib\Mcp\Mcp;
+use Noirapi\Lib\Mcp\OAuth\Authorization;
 use Noirapi\Lib\Mcp\OAuth\OAuthError;
+use Noirapi\Lib\Mcp\OAuth\OAuthServer;
 use Noirapi\Lib\Mcp\Server;
 use Noirapi\Lib\Response;
 use Random\RandomException;
 use Tracy\Debugger;
 
 /**
- * The OAuth endpoints of the MCP server: the metadata an app discovers (RFC 9728 protected resource, RFC 8414
- * authorization server), dynamic registration (RFC 7591, JSON), the token endpoint and revocation (RFC 7009), both
- * form-encoded. Rate limits `oauth_register` and `oauth_token` (per client IP) apply when the config defines them.
- * The consent page is the project's own (Mcp::authorization()).
+ * The OAuth endpoints of the project's authorization server (OAuthServer): the metadata an app discovers (RFC 9728
+ * protected resource, one per resource, RFC 8414 authorization server), dynamic registration (RFC 7591, JSON), the
+ * token endpoint and revocation (RFC 7009), both form-encoded. Rate limits `oauth_register` and `oauth_token` (per
+ * client IP) apply when the config defines them. The consent page is the project's own (OAuthServer::authorization()).
  *
- * @psalm-api the router calls it (Routes::register())
+ * @psalm-api the router calls it (Routes::register(), Routes::oauth())
  */
 #[SkipCsrf]
 final class OAuthController extends Controller
 {
-    public function protectedResource(): Response
+    /**
+     * The metadata of the resource at path $resource on the issuer (the default resource without one).
+     */
+    public function protectedResource(string $resource = ''): Response
     {
-        return $this->answer(200, Mcp::application()->oauth($this->request)->resourceMetadata());
+        $config = OAuthServer::application()->oauth($this->request);
+        $name = $config->resourceAt($resource);
+        if ($name === null) {
+            return $this->answer(404, ['error' => 'not_found', 'error_description' => 'No such resource']);
+        }
+
+        return $this->answer(200, $config->resourceMetadata($name));
     }
 
     public function authorizationServer(): Response
     {
-        return $this->answer(200, Mcp::application()->oauth($this->request)->serverMetadata());
+        return $this->answer(200, OAuthServer::application()->oauth($this->request)->serverMetadata());
     }
 
     public function register(): Response
@@ -49,7 +59,7 @@ final class OAuthController extends Controller
                 throw new OAuthError('invalid_client_metadata', 'The body must be a JSON object');
             }
 
-            return $this->answer(201, Mcp::registration($this->request)->register($metadata));
+            return $this->answer(201, OAuthServer::registration($this->request)->register($metadata));
         } catch (OAuthError $e) {
             return $this->failure($e);
         }
@@ -66,7 +76,7 @@ final class OAuthController extends Controller
         }
 
         try {
-            $tokens = Mcp::tokens($this->request)->token($this->request->post, $this->request->header('Authorization'));
+            $tokens = OAuthServer::tokens($this->request)->token($this->form(), $this->request->header('Authorization'));
 
             return $this->answer(200, $tokens)->addHeader('Pragma', 'no-cache');
         } catch (OAuthError $e) {
@@ -82,12 +92,25 @@ final class OAuthController extends Controller
         }
 
         try {
-            Mcp::tokens($this->request)->revoke($this->request->post, $this->request->header('Authorization'));
+            OAuthServer::tokens($this->request)->revoke($this->form(), $this->request->header('Authorization'));
 
             return $this->answer(200, []);
         } catch (OAuthError $e) {
             return $this->failure($e);
         }
+    }
+
+    /**
+     * The form fields, with a repeated `resource` (RFC 8707) as the list PHP's own parsing would cut to its last.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function form(): array
+    {
+        $post = $this->request->post;
+        $resource = Authorization::query($this->request->body())['resource'] ?? null;
+
+        return is_array($resource) ? ['resource' => $resource] + $post : $post;
     }
 
     /**

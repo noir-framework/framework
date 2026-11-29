@@ -10,8 +10,9 @@ use SensitiveParameter;
 
 /**
  * The token endpoint (an approved code with its PKCE verifier, or a refresh token, for a new token pair; refresh
- * tokens rotate on use), revocation (RFC 7009) and the check of each MCP request's bearer token, which must be for
- * this resource (RFC 8707 audience). No tokens are issued or refreshed for an account the project no longer allows.
+ * tokens rotate on use), revocation (RFC 7009) and the check of a request's bearer token, which must be for the
+ * resource asked about (RFC 8707 audience; the MCP endpoint by default). No tokens are issued or refreshed for an
+ * account the project no longer allows.
  */
 final readonly class Tokens
 {
@@ -29,7 +30,7 @@ final readonly class Tokens
     }
 
     /**
-     * The token endpoint for the form fields $post.
+     * The token endpoint for the form fields $post (`resource` may be a list: Authorization::query()).
      *
      * @param array<array-key, mixed> $post
      * @param ?string $authorization the Authorization header (HTTP Basic client authentication)
@@ -41,9 +42,10 @@ final readonly class Tokens
     {
         $field = static fn (string $key): string => is_string($post[$key] ?? null) ? (string) $post[$key] : '';
         $client = $this->authenticateClient($field('client_id'), $field('client_secret'), $authorization);
+        $resources = Authorization::resources($post['resource'] ?? null);
 
         return match ($field('grant_type')) {
-            'authorization_code' => $this->exchange($client, $field),
+            'authorization_code' => $this->exchange($client, $field, $resources),
             'refresh_token'      => $this->refresh($client, $field('refresh_token')),
             default              => throw new OAuthError('unsupported_grant_type', 'grant_type must be'
                 . ' authorization_code or refresh_token'),
@@ -67,14 +69,15 @@ final readonly class Tokens
     }
 
     /**
-     * The connection behind an "Authorization: Bearer" header, or null (none, unknown, expired, or for another
-     * resource). The project still decides whether the account may use the server.
+     * The connection behind an "Authorization: Bearer" header, or null (none, unknown, expired, or not for resource
+     * URL $resource, which is the MCP endpoint's when null). The project still decides whether the account may use
+     * the server.
      */
-    public function authenticate(#[SensitiveParameter] ?string $authorization): ?Grant
+    public function authenticate(#[SensitiveParameter] ?string $authorization, ?string $resource = null): ?Grant
     {
         $token = self::bearer($authorization);
         $grant = $token === null ? null : $this->store->grantByAccess(hash('sha256', $token));
-        if ($grant === null || $grant->resource !== $this->config->resource()) {
+        if ($grant === null || ! $grant->isFor($resource ?? $this->config->resource())) {
             return null;
         }
         $this->store->touch($grant);
@@ -99,11 +102,12 @@ final readonly class Tokens
 
     /**
      * @param callable(string): string $field
+     * @param list<string> $resources the resources the request names: each must be one the code is for
      * @return array<string, mixed>
      * @throws OAuthError
      * @throws RandomException
      */
-    private function exchange(Client $client, callable $field): array
+    private function exchange(Client $client, callable $field, array $resources): array
     {
         $sent = $field('code');
         $code = preg_match('/^[0-9a-f]{64}$/', $sent) === 1 ? $this->store->takeCode(hash('sha256', $sent)) : null;
@@ -115,9 +119,9 @@ final readonly class Tokens
         if (! self::pkceMatches($field('code_verifier'), $code['challenge'])) {
             throw new OAuthError('invalid_grant', 'The code verifier does not match the code challenge');
         }
-        $resource = rtrim($field('resource'), '/');
-        if ($resource !== '' && $resource !== $code['resource']) {
-            throw new OAuthError('invalid_target', 'The code was issued for ' . $code['resource']);
+        $granted = explode(' ', $code['resource']);
+        if (array_diff($resources, $granted) !== []) {
+            throw new OAuthError('invalid_target', 'The code was issued for ' . implode(', ', $granted));
         }
         if (! ($this->allowed)($code['subject'])) {
             throw new OAuthError('invalid_grant', 'The account is no longer active');

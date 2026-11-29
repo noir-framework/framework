@@ -17,6 +17,7 @@ use stdClass;
 
 /**
  * A project's MCP server for the tests: account 1 is active, every other subject is not; the tools are TestTools.
+ * $resources and $mcpPath go to OAuthConfig (an API besides MCP, or no MCP endpoint at all).
  */
 final class TestApplication implements McpApplication
 {
@@ -24,7 +25,10 @@ final class TestApplication implements McpApplication
 
     public MemoryStore $memory;
 
-    public function __construct()
+    /**
+     * @param array<string, string> $resources
+     */
+    public function __construct(public array $resources = [], public string $mcpPath = '/mcp')
     {
         $this->memory = new MemoryStore();
     }
@@ -43,8 +47,10 @@ final class TestApplication implements McpApplication
             ['tools', 'extra'],
             'Test resource',
             '/connect',
+            mcpPath: $this->mcpPath,
             documentationPath: '/docs',
             allowedOrigins: ['https://inspector.example'],
+            resources: $this->resources,
         );
     }
 

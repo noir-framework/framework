@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.10.0 (2026-11-29)
+
+**OAuth for a project's own API, with or without MCP** (docs/oauth.md). The MCP server's OAuth 2.1 authorization
+server now issues tokens for the project's API routes too:
+
+- `OAuthConfig::$resources` names more resources besides the MCP endpoint (`['api' => '/api']`). A request may ask
+  for several resources (RFC 8707: `resource` repeated, read with `Authorization::query()`). The grant keeps them
+  space-separated in `Grant::$resource`; `resources()` and `isFor()` read them.
+- Each resource has its own RFC 9728 metadata at `/.well-known/oauth-protected-resource/<path>`. `mcpPath: ''`
+  means a server without an MCP endpoint.
+- `OAuthServer::bearer($request, 'api', ...$scopes)` guards an API route. It answers a `Bearer` (the grant and the
+  account), or throws `BearerError`: 401 `invalid_token` or 403 `insufficient_scope`, with the RFC 6750
+  `WWW-Authenticate` challenge.
+- `OAuthApplication` (which `McpApplication` now extends) and `Routes::oauth()` serve the authorization server
+  without MCP. `OAuthServer` holds the application (`use()`, config `oauth.application`, else the MCP server's).
+  `Mcp::authorization()`, `tokens()` and `registration()` delegate to it.
+- `Grant::$client` is the app's client_id (filled by `grantByAccess()`, `grantByRefresh()` and `grants()`).
+- `Tokens::authenticate()` takes an optional resource URL, which defaults to the MCP endpoint.
+- `RestException::withHeader()`: `Route` sends a `RestException`'s headers with its JSON.
+- The schema's `resource` columns are `varchar(1000)`.
+
+**Fix:** `SQLiteSessionHandler` closes its SELECT before deleting an expired session. Before, the open read kept
+its snapshot, and when another request wrote between the two, the DELETE failed at once with "database is locked",
+whatever `busy_timeout` said (seen with WAL and several PHP threads in a desktop app).
+
+**Fix:** the MariaDB dialect's JSON functions on SQLite read long strings. The string regex in `JsonParser` ran out
+of PCRE's JIT stack on strings over about 8 KB, and the parser took the engine error for "not JSON". So
+`JSON_VALID()` answered 0 for valid JSON, and `CHECK (json_valid(col))` refused it. Strings are now scanned with
+`strcspn`. The document's UTF-8 is checked once, and a regex engine error on a number throws instead of reading as
+invalid.
+
 ## 2.9.0 (2026-11-28)
 
 **`LaunchLock`: a desktop app asks for the password after a restart.** The noirapi desktop shell gives every start of

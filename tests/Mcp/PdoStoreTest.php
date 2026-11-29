@@ -74,10 +74,13 @@ final class PdoStoreTest extends TestCase
         $store->addCode('h2', $code, -1);
         self::assertNull($store->takeCode('h2'), 'expired');
 
-        $store->createGrant($client->id, '42', 's', 'https://r.test/mcp', 'a1', 'r1', 3600, 86_400);
+        $store->createGrant($client->id, '42', 's', 'https://r.test/mcp https://r.test/api', 'a1', 'r1', 3600, 86_400);
         $grant = $store->grantByAccess('a1');
-        self::assertSame(['42', 's', 'https://r.test/mcp'], [$grant?->subject, $grant?->scope, $grant?->resource]);
+        self::assertSame(['42', 's', ['https://r.test/mcp', 'https://r.test/api']], [$grant?->subject, $grant?->scope,
+            $grant?->resources()]);
+        self::assertSame([$client->clientId, 'App'], [$grant?->client, $grant?->clientName], 'the app, joined');
         self::assertSame($grant?->id, $store->grantByRefresh('r1')?->id);
+        self::assertSame($client->clientId, $store->grantByRefresh('r1')?->client);
         self::assertNotNull($grant);
         $store->touch($grant);
         self::assertTrue($store->rotate($grant->id, 'r1', 'a2', 'r2', 3600, 86_400));

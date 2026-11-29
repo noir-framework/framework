@@ -7,6 +7,7 @@
 -- oauth_codes: authorization codes, single use, short-lived.
 -- oauth_grants: one row per connection (an account's approval of an app): the current access and refresh token.
 -- Deleting the row ends the connection. user_id holds the account's subject as the project knows it.
+-- resource (codes and grants): the resource URLs the tokens are for (RFC 8707 audiences), space-separated.
 -- data (codes and grants): what the consent page attached to the connection (Authorization::approve()'s $data, JSON,
 -- at most 4 KB); null when none. It travels with the code into the grant and never reaches the app.
 --
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS `oauth_codes` (
     `redirect_uri` varchar(500) NOT NULL,
     `challenge` varchar(128) NOT NULL COMMENT 'PKCE S256',
     `scope` varchar(255) NOT NULL,
-    `resource` varchar(255) NOT NULL,
+    `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated',
     `data` text DEFAULT NULL COMMENT 'JSON, the consent page data',
     `expires_at` datetime NOT NULL COMMENT 'UTC',
     PRIMARY KEY (`code_hash`),
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS `oauth_grants` (
     `client_id` bigint UNSIGNED NOT NULL COMMENT 'oauth_clients.id',
     `user_id` varchar(255) NOT NULL COMMENT 'the account subject',
     `scope` varchar(255) NOT NULL,
-    `resource` varchar(255) NOT NULL,
+    `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated',
     `access_hash` char(64) NOT NULL,
     `access_expires` datetime NOT NULL COMMENT 'UTC',
     `refresh_hash` char(64) NOT NULL,
@@ -67,3 +68,6 @@ ALTER TABLE `oauth_clients` ADD COLUMN IF NOT EXISTS `fetched_at` datetime DEFAU
 -- Tables created before 2.5 (no data column):
 ALTER TABLE `oauth_codes` ADD COLUMN IF NOT EXISTS `data` text DEFAULT NULL AFTER `resource`;
 ALTER TABLE `oauth_grants` ADD COLUMN IF NOT EXISTS `data` text DEFAULT NULL AFTER `used_at`;
+-- Tables created before 2.10 (a varchar(255) resource: one URL):
+ALTER TABLE `oauth_codes` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';
+ALTER TABLE `oauth_grants` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';

@@ -273,7 +273,7 @@ final class PdoStore implements Store
             })
             ->where($grants . '.user_id')->is($subject)
             ->orderBy($grants . '.id', 'desc')
-            ->select(self::columns($grants) + [$clients . '.name' => 'client_name'])
+            ->select(self::columns($grants) + self::clientColumns($clients))
             ->fetchObject()
             ->all();
 
@@ -300,12 +300,18 @@ final class PdoStore implements Store
             ->delete();
     }
 
+    /** The unexpired connection holding token hash $hash, with its app's name and client_id. */
     private function grantBy(string $kind, string $hash): ?Grant
     {
-        $row = $this->model->db->from($this->grantsTable)
-            ->where($kind . '_hash')->is($hash)
-            ->andWhere($kind . '_expires')->greaterThan(self::time(time()))
-            ->select()
+        $grants = $this->grantsTable;
+        $clients = $this->clients;
+        $row = $this->model->db->from($grants)
+            ->leftJoin($clients, static function (Join $join) use ($grants, $clients): void {
+                $join->on($grants . '.client_id', $clients . '.id');
+            })
+            ->where($grants . '.' . $kind . '_hash')->is($hash)
+            ->andWhere($grants . '.' . $kind . '_expires')->greaterThan(self::time(time()))
+            ->select(self::columns($grants) + self::clientColumns($clients))
             ->fetchObject()
             ->first();
 
@@ -325,6 +331,7 @@ final class PdoStore implements Store
             isset($row->used_at) ? (string) $row->used_at : null,
             (string) ($row->client_name ?? ''),
             self::decodeData($row->data ?? null),
+            (string) ($row->client ?? ''),
         );
     }
 
@@ -368,6 +375,18 @@ final class PdoStore implements Store
         }
 
         return $columns;
+    }
+
+    /**
+     * The app's name and client_id, for the queries that join the clients.
+     *
+     * @return array<string, string>
+     *
+     * @psalm-pure
+     */
+    private static function clientColumns(string $table): array
+    {
+        return [$table . '.name' => 'client_name', $table . '.client_id' => 'client'];
     }
 
     /** @psalm-pure */

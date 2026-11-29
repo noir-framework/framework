@@ -123,6 +123,7 @@ process and show a webview) starts PHP's built-in server on `127.0.0.1` and open
 - [Configuration reference](docs/config.md), [Validation](docs/validation.md), [Swoole](docs/swoole.md),
   [Prebuilt (sealed) apps](docs/prebuilt.md)
 - [MCP server](docs/mcp.md): tools for Claude and other MCP clients, with OAuth 2.1 sign-in
+- [OAuth for a project's own API](docs/oauth.md): the same authorization server, tokens for the project's API routes
 
 ## Development
 

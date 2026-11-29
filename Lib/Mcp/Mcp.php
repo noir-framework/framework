@@ -7,7 +7,7 @@ namespace Noirapi\Lib\Mcp;
 use LogicException;
 use Noirapi\Config;
 use Noirapi\Lib\Mcp\OAuth\Authorization;
-use Noirapi\Lib\Mcp\OAuth\ClientDocuments;
+use Noirapi\Lib\Mcp\OAuth\OAuthServer;
 use Noirapi\Lib\Mcp\OAuth\Registration;
 use Noirapi\Lib\Mcp\OAuth\Tokens;
 use Noirapi\Lib\Request;
@@ -65,30 +65,19 @@ final class Mcp
         return is_string($class) && is_subclass_of($class, McpApplication::class) ? $class : null;
     }
 
-    /** The authorization endpoint behind the project's consent page. */
+    /** The authorization endpoint behind the project's consent page (OAuthServer::authorization()). */
     public static function authorization(Request $request): Authorization
     {
-        $app = self::application();
-        $store = $app->store();
-
-        return new Authorization($app->oauth($request), $store, new ClientDocuments($store));
+        return OAuthServer::authorization($request);
     }
 
     public static function tokens(Request $request): Tokens
     {
-        $app = self::application();
-
-        return new Tokens(
-            $app->oauth($request),
-            $app->store(),
-            static fn (string $subject): bool => $app->account($subject) !== null,
-        );
+        return OAuthServer::tokens($request);
     }
 
     public static function registration(Request $request): Registration
     {
-        $app = self::application();
-
-        return new Registration($app->store(), $app->oauth($request));
+        return OAuthServer::registration($request);
     }
 }

@@ -102,8 +102,11 @@ final class MemoryStore implements Store
     ): void {
         $id = $this->nextId++;
         $name = '';
+        $key = '';
         foreach ($this->clients as $client) {
-            $name = $client->id === $clientId ? $client->name : $name;
+            if ($client->id === $clientId) {
+                [$name, $key] = [$client->name, $client->clientId];
+            }
         }
         $this->grants[$id] = [
             'grant'           => new Grant(
@@ -116,6 +119,7 @@ final class MemoryStore implements Store
                 null,
                 $name,
                 $data,
+                $key,
             ),
             'access'          => $accessHash,
             'access_expires'  => time() + $accessTtl,

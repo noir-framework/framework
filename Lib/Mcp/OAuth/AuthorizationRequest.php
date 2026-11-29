@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Mcp\OAuth;
 
 /**
- * An authorization code request with PKCE (S256 only), as MCP clients send it to the consent page, once checked.
- * fields() is what the consent form carries back on approval.
+ * An authorization code request with PKCE (S256 only), as clients send it to the consent page, once checked.
+ * $resource holds the resource URLs the tokens will be for, space-separated (resources()). fields() is what the
+ * consent form carries back on approval.
  */
 final readonly class AuthorizationRequest
 {
@@ -26,6 +27,18 @@ final readonly class AuthorizationRequest
         public string $scope,
         public string $resource,
     ) {
+    }
+
+    /**
+     * The resource URLs the tokens will be for.
+     *
+     * @return list<string>
+     *
+     * @psalm-mutation-free
+     */
+    public function resources(): array
+    {
+        return array_values(array_filter(explode(' ', $this->resource)));
     }
 
     /**

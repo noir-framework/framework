@@ -13,7 +13,8 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
   - metadata: RFC 9728 protected resource, RFC 8414 authorization server, with `iss` in the response (RFC 9207);
   - client registration: dynamic (RFC 7591) and Client ID Metadata Documents;
   - tokens: refresh tokens rotate on every use; revocation follows RFC 7009;
-  - audience: every token is bound to the MCP URL (RFC 8707).
+  - audience: every token is bound to the MCP URL (RFC 8707), and can also be for the project's own API
+    ([oauth.md](oauth.md)).
 - **The project provides:** the tools, the account check and the consent page. It renders the consent page behind
   its own login.
 
@@ -54,7 +55,8 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
 
 2. **Register the routes** in `App\Route`: `Noirapi\Lib\Mcp\Routes::register($r, McpServer::class);`. This adds:
    - `POST /mcp` (GET and DELETE answer 405);
-   - `/.well-known/oauth-protected-resource[/mcp]` and `/.well-known/oauth-authorization-server`;
+   - `/.well-known/oauth-protected-resource[/mcp]` (and `/<path>` of every other resource, [oauth.md](oauth.md))
+     and `/.well-known/oauth-authorization-server`;
    - `/oauth/register`, `/oauth/token` and `/oauth/revoke`.
 
    If `App\Route` uses FastRoute's `cachedDispatcher` (or `simpleDispatcher` with a `cacheFile`), the registration
