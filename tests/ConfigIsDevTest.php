@@ -6,6 +6,7 @@ namespace Noirapi\Tests;
 
 use Noirapi\Config;
 use Noirapi\Helpers\Utils;
+use Noirapi\Lib\DevMode;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +52,37 @@ final class ConfigIsDevTest extends TestCase
         Config::set('dev_ips', ['127.0.0.1']);
 
         self::assertTrue(Config::isDev('127.0.0.1'));
+    }
+
+    public function testAReleaseBuildIsNeverDev(): void
+    {
+        Config::set('dev', true);
+        Config::set('dev_ips', ['127.0.0.1']);
+        putenv(DevMode::RELEASE_ENV . '=1');
+
+        try {
+            self::assertTrue(DevMode::isRelease());
+            self::assertFalse(Config::isDev());
+            self::assertFalse(Config::isDev('127.0.0.1'));
+        } finally {
+            putenv(DevMode::RELEASE_ENV);
+        }
+
+        self::assertFalse(DevMode::isRelease());
+        self::assertTrue(Config::isDev('127.0.0.1'), 'without it, the config decides again');
+    }
+
+    public function testOnlyOneMeansRelease(): void
+    {
+        Config::set('dev', true);
+        putenv(DevMode::RELEASE_ENV . '=0');
+
+        try {
+            self::assertFalse(DevMode::isRelease());
+            self::assertTrue(Config::isDev());
+        } finally {
+            putenv(DevMode::RELEASE_ENV);
+        }
     }
 
     public function testNothingConfigured(): void

@@ -34,6 +34,10 @@ A variable that is not set, or is empty, is an error (`ConfigException`).
 | `cookie_domain` | the host | domain for cookies the framework sets |
 | `layout` | | default layout for views ([layouts](layouts.md)) |
 
+`dev` and `dev_ips` do not apply when the environment variable `NOIRAPI_RELEASE` is `1`: development mode is then
+off whatever the config says. The desktop shell sets it in its release builds, where every request comes from
+`127.0.0.1`. A server can set it to lock production mode too.
+
 ## Sending files
 
 `Response::sendFile($path)` streams a file without loading it into memory (`readfile()`; Swoole: `sendfile()`). With
