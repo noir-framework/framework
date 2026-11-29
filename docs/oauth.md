@@ -75,6 +75,38 @@ also issues tokens for a project's own API. A project can use it with an MCP ser
 
    A resource name the config doesn't have is a programming error (`LogicException`).
 
+## The project's own desktop app
+
+A desktop app that signs in to its own web backend (RFC 8252: the system browser, PKCE and a loopback redirect) is a
+first-party client. The config names it, so it needs no registration. Since 2.11.
+
+```php
+new OAuthConfig(OAuthConfig::issuerFor($request), ['invoices', 'invoices:read'], 'My App', '/account/connect',
+    resources: ['api' => '/api'],
+    clients: [new FirstPartyClient('desktop', 'My App for Windows', ['http://127.0.0.1/callback'], ['api'],
+        accessTtl: 900, refreshTtl: 90 * 86_400)]);
+```
+
+- **client_id:** 3 to 64 lowercase letters, digits and `.-_`, such as `desktop`. It can't be 32 hex digits (a
+  registered app's) or a URL (a metadata document's). It is a public client: no secret, PKCE S256.
+- **Redirect URIs:** `http://127.0.0.1/<path>` or `http://[::1]/<path>`, without a port. At sign-in the app may use
+  any port (RFC 8252 section 7.3). `localhost` is refused (section 8.3); dynamically registered MCP clients may
+  still use it.
+- **Resources and scopes:** the names it may get (none means all). A request without them gets the first resource
+  and all its scopes; a resource outside them is `invalid_target`, and other scopes are left out.
+- **Lifetimes:** `accessTtl` and `refreshTtl` replace the config's for this app's tokens, also when they are
+  refreshed.
+- **The store:** the first sign-in writes the app to `oauth_clients` (grants refer to its row) and rewrites the row when
+  the name or redirect URIs change. The row looks like a metadata document's (`auth_method` `none`, `fetched_at` set),
+  so the cleanup of unapproved registrations leaves it alone. No schema change.
+- **Removed from the config:** the token endpoint no longer knows the app, so its refresh tokens stop working.
+  Access tokens it already has stay valid until they expire.
+
+**The consent page.** `$request->firstParty` is true for such an app. The page can then ask for one click, such as
+"Sign in to My App for Windows?", instead of listing what the app may do. Still render the page and wait for the
+click, behind the user's own sign-in and CSRF token: any program on the user's computer can send this client_id and
+listen on a loopback port, so the click is what shows that the user started the sign-in (RFC 8252 section 8.6).
+
 ## Notes
 
 - **Grant::$resource is space-separated.** It holds the token's resource URLs (`resources()` splits them, and

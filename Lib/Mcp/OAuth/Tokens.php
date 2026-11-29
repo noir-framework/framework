@@ -128,6 +128,7 @@ final readonly class Tokens
         }
         $access = bin2hex(random_bytes(32));
         $refresh = bin2hex(random_bytes(32));
+        [$accessTtl, $refreshTtl] = $this->lifetimes($client);
         $this->store->createGrant(
             $client->id,
             $code['subject'],
@@ -135,12 +136,12 @@ final readonly class Tokens
             $code['resource'],
             hash('sha256', $access),
             hash('sha256', $refresh),
-            $this->config->accessTtl,
-            $this->config->refreshTtl,
+            $accessTtl,
+            $refreshTtl,
             $code['data'] ?? [],
         );
 
-        return $this->tokens($access, $refresh, $code['scope']);
+        return self::tokens($access, $refresh, $code['scope'], $accessTtl);
     }
 
     /**
@@ -157,33 +158,56 @@ final readonly class Tokens
         }
         $access = bin2hex(random_bytes(32));
         $refresh = bin2hex(random_bytes(32));
-        $config = $this->config;
+        [$accessTtl, $refreshTtl] = $this->lifetimes($client);
         $rotated = $this->store->rotate(
             $grant->id,
             $hash,
             hash('sha256', $access),
             hash('sha256', $refresh),
-            $config->accessTtl,
-            $config->refreshTtl,
+            $accessTtl,
+            $refreshTtl,
         );
         if (! $rotated) {
             throw new OAuthError('invalid_grant', 'The refresh token was already used');
         }
 
-        return $this->tokens($access, $refresh, $grant->scope);
+        return self::tokens($access, $refresh, $grant->scope, $accessTtl);
+    }
+
+    /**
+     * The access and refresh token lifetimes for $client: a first-party client's own, else the config's.
+     *
+     * @return array{int, int}
+     *
+     * @psalm-mutation-free
+     */
+    private function lifetimes(Client $client): array
+    {
+        $firstParty = $this->config->clients[$client->clientId] ?? null;
+
+        return [
+            $firstParty->accessTtl ?? $this->config->accessTtl,
+            $firstParty->refreshTtl ?? $this->config->refreshTtl,
+        ];
     }
 
     /**
      * @return array<string, mixed>
      *
-     * @psalm-mutation-free
+     * @psalm-pure
      */
-    private function tokens(#[SensitiveParameter] string $access, #[SensitiveParameter] string $refresh, string $scope): array
-    {
+    private static function tokens(
+        #[SensitiveParameter]
+        string $access,
+        #[SensitiveParameter]
+        string $refresh,
+        string $scope,
+        int $expiresIn,
+    ): array {
         return [
             'access_token'  => $access,
             'token_type'    => 'Bearer',
-            'expires_in'    => $this->config->accessTtl,
+            'expires_in'    => $expiresIn,
             'refresh_token' => $refresh,
             'scope'         => $scope,
         ];
@@ -209,13 +233,24 @@ final readonly class Tokens
                 $secret = urldecode($password);
             }
         }
-        $known = preg_match('/^[0-9a-f]{32}$/', $clientId) === 1 || ClientDocuments::isDocumentUrl($clientId);
-        $client = $known ? $this->store->client($clientId) : null;
+        $client = $this->knownClient($clientId);
         if ($client === null || ! $client->secretMatches($secret === '' ? null : $secret)) {
             throw new OAuthError('invalid_client', 'Unknown app or wrong client secret', 401);
         }
 
         return $client;
+    }
+
+    /**
+     * The stored app with this client_id: a registered app's, a metadata document's, or a first-party client's while
+     * the config still names it.
+     */
+    private function knownClient(string $clientId): ?Client
+    {
+        $known = isset($this->config->clients[$clientId]) || preg_match('/^[0-9a-f]{32}$/', $clientId) === 1
+            || ClientDocuments::isDocumentUrl($clientId);
+
+        return $known ? $this->store->client($clientId) : null;
     }
 
     /**

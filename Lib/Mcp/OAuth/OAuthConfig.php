@@ -20,6 +20,9 @@ final readonly class OAuthConfig
     /** The name of the MCP endpoint among resources(). */
     public const string MCP = 'mcp';
 
+    /** @var array<string, FirstPartyClient> the project's own apps, by client_id */
+    public array $clients;
+
     /**
      * @param non-empty-list<string> $scopes the first is what a request without a scope gets
      * @param list<string> $allowedOrigins extra Origin values allowed on the MCP endpoint
@@ -27,7 +30,9 @@ final readonly class OAuthConfig
      *     ['statements' => ['statements:read']]), for a consent page that grants less than was asked
      * @param array<string, string> $resources name => path on the issuer (e.g. ['api' => '/api']): more resources a
      *     token can be for besides the MCP endpoint; the name `mcp` is the MCP endpoint's own
-     * @throws InvalidArgumentException when a resource is not a path or is named `mcp`
+     * @param list<FirstPartyClient> $clients the project's own apps (a desktop app signing in to its backend)
+     * @throws InvalidArgumentException when a resource is not a path or is named `mcp`, or a client names a resource or
+     *     scope this server does not have, or shares its client_id with another
      *
      * @SuppressWarnings("PHPMD.ExcessiveParameterList") public API: settings are added at the end, as named
      *     arguments with defaults, so existing projects keep working
@@ -47,6 +52,7 @@ final readonly class OAuthConfig
         public array $allowedOrigins = [],
         public array $impliedScopes = [],
         public array $resources = [],
+        array $clients = [],
     ) {
         foreach ($resources as $name => $path) {
             if ($name === self::MCP || preg_match('~^/[^\s?#]*$~', $path) !== 1 || rtrim($path, '/') === '') {
@@ -54,6 +60,31 @@ final readonly class OAuthConfig
                     . self::MCP);
             }
         }
+        $this->clients = $this->checked($clients);
+    }
+
+    /**
+     * @param list<FirstPartyClient> $clients
+     * @return array<string, FirstPartyClient>
+     * @throws InvalidArgumentException
+     *
+     * @psalm-mutation-free
+     */
+    private function checked(array $clients): array
+    {
+        $byId = [];
+        foreach ($clients as $client) {
+            $resources = array_diff($client->resources, array_keys($this->resources()));
+            $scopes = array_diff($client->scopes, $this->scopes);
+            if (isset($byId[$client->clientId]) || $resources !== [] || $scopes !== []) {
+                throw new InvalidArgumentException('First-party client ' . $client->clientId . ': a second one with'
+                    . ' this id, or resources or scopes this server does not have ('
+                    . implode(' ', [...$resources, ...$scopes]) . ')');
+            }
+            $byId[$client->clientId] = $client;
+        }
+
+        return $byId;
     }
 
     /**

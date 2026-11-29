@@ -7,7 +7,8 @@ namespace Noirapi\Lib\Mcp\OAuth;
 /**
  * An authorization code request with PKCE (S256 only), as clients send it to the consent page, once checked.
  * $resource holds the resource URLs the tokens will be for, space-separated (resources()). fields() is what the
- * consent form carries back on approval.
+ * consent form carries back on approval. $firstParty: the app is the project's own (OAuthConfig::$clients), so the page
+ * may ask for one click ("Sign in to <app>?") instead of listing what the app may do.
  */
 final readonly class AuthorizationRequest
 {
@@ -26,6 +27,7 @@ final readonly class AuthorizationRequest
         public string $state,
         public string $scope,
         public string $resource,
+        public bool $firstParty = false,
     ) {
     }
 

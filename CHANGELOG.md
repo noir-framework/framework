@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (2.11.0)
+
+**First-party clients** (docs/oauth.md, "The project's own desktop app"): `OAuthConfig::$clients` names the project's
+own apps as `FirstPartyClient`s, so they sign in without registering. Such an app is a desktop app using the system
+browser, PKCE and a loopback redirect (RFC 8252).
+
+- Redirect URIs are `http://127.0.0.1/<path>` or `http://[::1]/<path>`. Any port is accepted at sign-in; `localhost`
+  is not.
+- Each app may be limited to some resources and scopes and have its own `accessTtl` / `refreshTtl`.
+- `AuthorizationRequest::$firstParty` lets the consent page ask for one click.
+- The app's row in `oauth_clients` is written on its first sign-in. No schema change.
+
 ## 2.10.0 (2026-11-29)
 
 **OAuth for a project's own API, with or without MCP** (docs/oauth.md). The MCP server's OAuth 2.1 authorization

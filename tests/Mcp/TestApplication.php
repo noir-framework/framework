@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Noirapi\Tests\Mcp;
 
 use Noirapi\Lib\Mcp\McpApplication;
+use Noirapi\Lib\Mcp\OAuth\FirstPartyClient;
 use Noirapi\Lib\Mcp\OAuth\Grant;
 use Noirapi\Lib\Mcp\OAuth\MemoryStore;
 use Noirapi\Lib\Mcp\OAuth\OAuthConfig;
@@ -17,7 +18,7 @@ use stdClass;
 
 /**
  * A project's MCP server for the tests: account 1 is active, every other subject is not; the tools are TestTools.
- * $resources and $mcpPath go to OAuthConfig (an API besides MCP, or no MCP endpoint at all).
+ * $resources, $mcpPath and $clients go to OAuthConfig (an API besides MCP, no MCP endpoint at all, first-party apps).
  */
 final class TestApplication implements McpApplication
 {
@@ -27,9 +28,13 @@ final class TestApplication implements McpApplication
 
     /**
      * @param array<string, string> $resources
+     * @param list<FirstPartyClient> $clients
      */
-    public function __construct(public array $resources = [], public string $mcpPath = '/mcp')
-    {
+    public function __construct(
+        public array $resources = [],
+        public string $mcpPath = '/mcp',
+        public array $clients = [],
+    ) {
         $this->memory = new MemoryStore();
     }
 
@@ -51,6 +56,7 @@ final class TestApplication implements McpApplication
             documentationPath: '/docs',
             allowedOrigins: ['https://inspector.example'],
             resources: $this->resources,
+            clients: $this->clients,
         );
     }
 
