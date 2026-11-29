@@ -7,7 +7,6 @@ namespace Noirapi\Tests\Mcp;
 use FastRoute\Dispatcher;
 use FastRoute\RouteCollector;
 use LogicException;
-use Noirapi\Exceptions\RestException;
 use Noirapi\Lib\Mcp\Http\OAuthController;
 use Noirapi\Lib\Mcp\OAuth\Bearer;
 use Noirapi\Lib\Mcp\OAuth\BearerError;
@@ -30,7 +29,6 @@ use function FastRoute\simpleDispatcher;
 #[CoversClass(OAuthServer::class)]
 #[CoversClass(Bearer::class)]
 #[CoversClass(BearerError::class)]
-#[CoversClass(RestException::class)]
 #[CoversClass(Routes::class)]
 final class ApiAccessTest extends TestCase
 {
