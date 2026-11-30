@@ -12,6 +12,12 @@ browser, PKCE and a loopback redirect (RFC 8252).
 - `AuthorizationRequest::$firstParty` lets the consent page ask for one click.
 - The app's row in `oauth_clients` is written on its first sign-in. No schema change.
 
+**`NOIRAPI_RELEASE=1` locks production mode** (docs/config.md): with that environment variable, `DevMode::enabled()`
+(and so `Config::isDev()`, the Tracy bar, detailed errors and the dev panels) is off whatever `dev` and `dev_ips` say.
+The desktop shell sets it in its release builds, where every request comes from `127.0.0.1`: a `dev_ips` entry left in
+a shipped config would otherwise show the user Tracy's error pages. Errors are still logged to `logs/` as in any
+production mode. `DevMode::isRelease()` tells it.
+
 ## 2.10.0 (2026-11-29)
 
 **OAuth for a project's own API, with or without MCP** (docs/oauth.md). The MCP server's OAuth 2.1 authorization
