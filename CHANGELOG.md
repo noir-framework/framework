@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (2.11.0)
+## 2.11.0 (2026-11-30)
 
 **First-party clients** (docs/oauth.md, "The project's own desktop app"): `OAuthConfig::$clients` names the project's
 own apps as `FirstPartyClient`s, so they sign in without registering. Such an app is a desktop app using the system
