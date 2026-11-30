@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.1 (2026-11-30)
 
 - An exception from an action whose response is a download (PDF, CSV, ZIP, an image, anything but HTML, JSON, XML
   or text/plain) goes to Tracy like one from a page: Tracy's page in dev mode, its production page or
