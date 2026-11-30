@@ -4,6 +4,7 @@
 
     <file>.</file>
     <exclude-pattern>*/vendor/*</exclude-pattern>
+    <exclude-pattern>*/node_modules/*</exclude-pattern>
     <exclude-pattern>*/temp/*</exclude-pattern>
     <!-- Rector fixtures are input/expected-output pairs, not code we format -->
     <exclude-pattern>tests/Rector/*Fixture/*</exclude-pattern>

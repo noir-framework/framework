@@ -137,5 +137,15 @@ composer phpcs       # PSR-12
 composer coverage    # coverage summary (needs pcov or Xdebug)
 ```
 
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): a header
+`type(scope): subject` and a body (30+ characters, trailers don't count) that says why the change is made, not
+which files it touches. `commitlint.config.js` holds the rules; CI checks every commit of a pull request. To check
+locally before each commit, once per clone:
+
+```bash
+npm install
+git config core.hooksPath .githooks
+```
+
 Releases are tagged `vX.Y.Z` on `master`. CI (`.github/workflows/ci.yml`) runs the tests and
 then notifies Packagist; it needs the `PACKAGIST_USERNAME` and `PACKAGIST_TOKEN` repository secrets.

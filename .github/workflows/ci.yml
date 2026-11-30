@@ -56,6 +56,32 @@ jobs:
       - name: Tests
         run: vendor/bin/phpunit
 
+  # Every commit of a pull request: Conventional Commits header and a body that says why
+  # (commitlint.config.js). History before the rule is not checked.
+  commits:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install commitlint
+        run: npm ci --no-fund --no-audit
+
+      - name: Lint the pull request's commits
+        run: >-
+          npx --no-install commitlint --verbose
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+
   coverage:
     name: Coverage
     runs-on: ubuntu-latest

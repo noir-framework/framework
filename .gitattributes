@@ -8,3 +8,7 @@
 /phpmd.xml          export-ignore
 /phpcs.xml          export-ignore
 /pdepend.yml.dist   export-ignore
+/.githooks          export-ignore
+/commitlint.config.js export-ignore
+/package.json       export-ignore
+/package-lock.json  export-ignore
