@@ -84,7 +84,7 @@
     ],
     "scripts": {
         "test": "phpunit",
-        "phpmd": "phpmd analyze . --format text --ruleset phpmd.xml --exclude 'vendor/*' --no-progress",
+        "phpmd": "phpmd analyze . --format text --ruleset phpmd.xml --exclude 'vendor/*' --exclude 'node_modules/*' --no-progress",
         "phpcs": "phpcs",
         "phpstan": "phpstan analyse --no-progress --memory-limit=1G",
         "psalm": "psalm --no-progress --threads=1",

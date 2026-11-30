@@ -30,6 +30,12 @@ composer coverage                                    # coverage summary, needs p
 vendor/bin/phpunit --filter LegacyEntryPointRectorTest
 ```
 
+Run these (all but `composer install`) in a capped Docker container, never on the host, per the global rules (`test-noirapi-<suite>-HHMM`, one suite per container). `qb-gate-php:8.5` has the needed extensions. Mount the repo at its own path and `/usr/local/bin/composer` read-only, and run as `--user 1000:1000`. PHPMD 3's `--exclude` takes one pattern per option: a comma-separated list matches nothing, so it scans `vendor/` and runs out of memory.
+
+## Commits
+
+Conventional Commits, checked by commitlint (`commitlint.config.js`; `npm install`, then `git config core.hooksPath .githooks` runs it on each commit; CI's "Commit messages" job lints every commit of a pull request). The header is `type(scope): subject`, e.g. `fix(session): close the SELECT before the DELETE`. A body is required (30+ characters; the Co-Authored-By/Claude-Session trailers don't count): it gives the reason (the problem, its cause, the decision), not a list of files. History before the rule stays as it is. Releases: `chore(release): X.Y.Z` with a body naming what the release ships.
+
 Rector fixtures are `tests/Rector/*Fixture/*.php.fixture` (input `-----` expected output), not Rector's usual `.php.inc`, so the apps' phpmd skips them. `tests/Rector/FixtureTestCase.php` feeds Rector a temporary `.inc` copy. Rector derives its temp input path by stripping `.inc` and deletes that path afterwards, so pointing it at a non-`.inc` fixture overwrites and **deletes the fixture**.
 
 From an app root (either layout):
@@ -81,7 +87,7 @@ The non-PHP migration steps (composer.json, submodule removal, tool configs) are
 
 ## Releases
 
-`master` plus `vX.Y.Z` tags. `.github/workflows/ci.yml` runs `composer validate`, `php -l`, PHPMD, PHPCS, PHPStan, Psalm and PHPUnit on PHP 8.4 and 8.5, plus a coverage summary job (pcov, not enforced). On a push to `master` or a `v*` tag it then calls Packagist's update-package API, using the `PACKAGIST_USERNAME` / `PACKAGIST_TOKEN` repository secrets (it skips with a warning if they're unset). The `.gitattributes` `export-ignore` rules keep `tests/`, `.github/` and this file out of the dist archive.
+`master` plus `vX.Y.Z` tags. `.github/workflows/ci.yml` runs `composer validate`, `php -l`, PHPMD, PHPCS, PHPStan, Psalm and PHPUnit on PHP 8.4 and 8.5, plus a coverage summary job (pcov, not enforced) and, on pull requests, commitlint. On a push to `master` or a `v*` tag it then calls Packagist's update-package API, using the `PACKAGIST_USERNAME` / `PACKAGIST_TOKEN` repository secrets (it skips with a warning if they're unset). The `.gitattributes` `export-ignore` rules keep `tests/`, `.github/` and this file out of the dist archive.
 
 ## Docs
 
