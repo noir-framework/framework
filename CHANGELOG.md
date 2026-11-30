@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- An exception from an action whose response is a download (PDF, CSV, ZIP, an image, anything but HTML, JSON, XML
+  or text/plain) goes to Tracy like one from a page: Tracy's page in dev mode, its production page or
+  `errorTemplate` otherwise. It used to be logged and answered with an empty 500, so even dev mode hid it. The
+  headers the action had set (`Content-Disposition`, the file to send) are dropped, as nothing was sent yet. JSON,
+  XML and text/plain responses still get a logged 500 in their own format.
+
 ## 2.11.0 (2026-11-30)
 
 **First-party clients** (docs/oauth.md, "The project's own desktop app"): `OAuthConfig::$clients` names the project's

@@ -14,16 +14,19 @@ class ExceptionRenderer
      * Render an unhandled exception into the appropriate error response format
      * based on the response's current content type.
      *
-     * For text/html the exception is re-thrown so Tracy can handle it normally.
-     * For all other types the exception is logged and a 500 response is returned.
+     * A client that reads a structured error (JSON, XML, text/plain) gets a logged 500 in that format.
+     * Anything else (HTML, and also a PDF, CSV, ZIP or other download the controller had started) is
+     * re-thrown to Tracy: its page in dev mode, its production page or errorTemplate otherwise. Nothing of
+     * the response has been sent yet (Kernel emits it after Route::serve() returns), so its headers and
+     * body file are simply dropped; an empty 500 would hide the error even in dev mode.
      *
-     * @throws Throwable when content type is text/html
+     * @throws Throwable unless the response is JSON, XML or text/plain
      */
     public static function render(Throwable $exception, Response $response): Response
     {
         $type = $response->getContentType();
 
-        if (str_starts_with($type, 'text/html')) {
+        if (! self::isStructured($type)) {
             throw $exception;
         }
 
@@ -42,12 +45,22 @@ class ExceptionRenderer
                 ->setBody(['error' => ['ok' => 'false', 'message' => 'Internal Server Error']]);
         }
 
-        if (str_starts_with($type, Response::TYPE_TEXT)) {
-            return $response
-                ->setContentType(Response::TYPE_TEXT)
-                ->setBody('Internal Server Error');
+        return $response
+            ->setContentType(Response::TYPE_TEXT)
+            ->setBody('Internal Server Error');
+    }
+
+    /**
+     * @psalm-pure
+     */
+    private static function isStructured(string $type): bool
+    {
+        foreach ([Response::TYPE_JSON, Response::TYPE_XML, Response::TYPE_TEXT] as $structured) {
+            if (str_starts_with($type, $structured)) {
+                return true;
+            }
         }
 
-        return $response->setBody('');
+        return false;
     }
 }
