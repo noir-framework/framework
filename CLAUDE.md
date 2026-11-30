@@ -30,7 +30,7 @@ composer coverage                                    # coverage summary, needs p
 vendor/bin/phpunit --filter LegacyEntryPointRectorTest
 ```
 
-Run these (all but `composer install`) in a capped Docker container, never on the host, per the global rules (`test-noirapi-<suite>-HHMM`, one suite per container). `qb-gate-php:8.5` has the needed extensions. Mount the repo at its own path and `/usr/local/bin/composer` read-only, and run as `--user 1000:1000`. PHPMD 3's `--exclude` takes one pattern per option: a comma-separated list matches nothing, so it scans `vendor/` and runs out of memory.
+Run these (all but `composer install`) in a capped Docker container, never on the host, per the global rules through the shared runner, one suite per container: `~/.claude/docker/test-php/run.sh phpstan 'composer phpstan'` from the repo root (image `test-php:8.5`, container `test-noirapi-<suite>-HHMM`). PHPMD 3's `--exclude` takes one pattern per option: a comma-separated list matches nothing, so it scans `vendor/` and runs out of memory.
 
 ## Commits
 
