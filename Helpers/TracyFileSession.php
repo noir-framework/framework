@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Noirapi\Helpers;
 
+use Noirapi\Config;
 use Override;
 use Random\RandomException;
 use RuntimeException;
+use Tracy\NativeSession;
 use Tracy\SessionStorage;
 
 class TracyFileSession implements SessionStorage
@@ -15,6 +17,27 @@ class TracyFileSession implements SessionStorage
     private const int COOKIE_LIFETIME = 31_557_600;
 
     public string $cookieName = 'tracy-session';
+
+    /**
+     * Tracy's session storage for this app: files in the first writable folder of the session save path, the app's
+     * temp, the upload folder and the system's temp, as Tracy's own storage never cleans up old sessions; PHP's native
+     * session when none exists.
+     *
+     * @psalm-impure
+     */
+    public static function forThisApp(): SessionStorage
+    {
+        $savePath = session_save_path();
+        $uploadTmp = ini_get('upload_tmp_dir');
+
+        foreach ([$savePath, Config::getTemp(), $uploadTmp, sys_get_temp_dir()] as $dir) {
+            if (is_string($dir) && $dir !== '' && is_dir($dir)) {
+                return new self($dir);
+            }
+        }
+
+        return new NativeSession();
+    }
 
     /** probability that the clean() routine is started */
     public float $gcProbability = 0.03;

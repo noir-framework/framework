@@ -9,11 +9,10 @@ use Noirapi\Helpers\TracyFileSession;
 use Noirapi\Lib\Http\Headers;
 use Noirapi\Lib\Http\TrustedProxies;
 use Noirapi\Lib\Session\SessionHandlerFactory;
+use Noirapi\Lib\Tracy\ShellLogger;
 use RuntimeException;
 use Throwable;
 use Tracy\Debugger;
-use Tracy\NativeSession;
-use Tracy\SessionStorage;
 
 /**
  * Framework entry point, shared by both installation layouts:
@@ -251,7 +250,7 @@ final class Kernel
         Debugger::$showLocation = true;
         Debugger::$logSeverity = E_NOTICE | E_WARNING;
 
-        Debugger::setSessionStorage(self::tracySessionStorage());
+        Debugger::setSessionStorage(TracyFileSession::forThisApp());
 
         $clientIp = TrustedProxies::fromConfig()->clientIp(
             is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '',
@@ -274,6 +273,12 @@ final class Kernel
             Debugger::enable(Debugger::Development, Config::getLogs());
         } else {
             Debugger::enable(Debugger::Production, Config::getLogs(), Config::get('dev_email'));
+        }
+
+        // inside the desktop shell, Tracy's log is the shell's php.log, not files of its own
+        $shellLogger = $captureDir === null ? ShellLogger::forSapi(PHP_SAPI) : null;
+        if ($shellLogger !== null) {
+            Debugger::setLogger($shellLogger);
         }
     }
 
@@ -301,24 +306,5 @@ final class Kernel
         }
 
         return $dir;
-    }
-
-    /**
-     * We have to use our own session storage because Tracy's default session storage is not cleaning up old sessions
-     *
-     * @return SessionStorage
-     */
-    private static function tracySessionStorage(): SessionStorage
-    {
-        $savePath = session_save_path();
-        $uploadTmp = ini_get('upload_tmp_dir');
-
-        foreach ([$savePath, Config::getTemp(), $uploadTmp, sys_get_temp_dir()] as $dir) {
-            if (is_string($dir) && $dir !== '' && is_dir($dir)) {
-                return new TracyFileSession($dir);
-            }
-        }
-
-        return new NativeSession();
     }
 }
