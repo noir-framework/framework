@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.13.0 (2026-12-01)
 
 - **A desktop app signs in to its hosted service: `Noirapi\Lib\SignIn`** (docs/sign-in.md). Config `sign_in.flow`
   chooses the way. `browser` (the default): `BrowserSignIn::start()` answers with the desktop shell's
