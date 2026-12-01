@@ -35,9 +35,33 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
     public function useMariaDb(): void
     {
         if (! $this->mariaDb) {
-            Functions::register($this);
+            Functions::register($this, $this->builtInFunctions());
             $this->mariaDb = true;
         }
+    }
+
+    /**
+     * SQLite's own function names (lower case), read before MariaDB's are added: the JSON functions keep SQLite's
+     * names free (Functions). Without PRAGMA function_list, the JSON names SQLite 3.38+ has built in.
+     *
+     * @return array<string, true>
+     * @psalm-impure
+     */
+    private function builtInFunctions(): array
+    {
+        try {
+            // straight to SQLite: not logged, not rewritten
+            $list = parent::query('SELECT DISTINCT name FROM pragma_function_list');
+            $names = $list === false ? [] : $list->fetchAll(\PDO::FETCH_COLUMN);
+        } catch (\PDOException) {
+            $names = [];
+        }
+        if ($names === []) {
+            $names = ['json_array', 'json_extract', 'json_insert', 'json_object', 'json_quote', 'json_remove',
+                'json_replace', 'json_set', 'json_type', 'json_valid'];
+        }
+
+        return array_fill_keys(array_map(static fn (mixed $name): string => strtolower((string) $name), $names), true);
     }
 
     /**
