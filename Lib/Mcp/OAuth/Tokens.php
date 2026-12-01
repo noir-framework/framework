@@ -9,10 +9,11 @@ use Random\RandomException;
 use SensitiveParameter;
 
 /**
- * The token endpoint (an approved code with its PKCE verifier, or a refresh token, for a new token pair; refresh
- * tokens rotate on use), revocation (RFC 7009) and the check of a request's bearer token, which must be for the
- * resource asked about (RFC 8707 audience; the MCP endpoint by default). No tokens are issued or refreshed for an
- * account the project no longer allows.
+ * The token endpoint (an approved code with its PKCE verifier, an approved device code (RFC 8628,
+ * DeviceAuthorization), or a refresh token, for a new token pair; refresh tokens rotate on use), revocation
+ * (RFC 7009) and the check of a request's bearer token, which must be for the resource asked about (RFC 8707
+ * audience; the MCP endpoint by default). No tokens are issued or refreshed for an account the project no longer
+ * allows.
  */
 final readonly class Tokens
 {
@@ -45,10 +46,11 @@ final readonly class Tokens
         $resources = Authorization::resources($post['resource'] ?? null);
 
         return match ($field('grant_type')) {
-            'authorization_code' => $this->exchange($client, $field, $resources),
-            'refresh_token'      => $this->refresh($client, $field('refresh_token')),
-            default              => throw new OAuthError('unsupported_grant_type', 'grant_type must be'
-                . ' authorization_code or refresh_token'),
+            'authorization_code'            => $this->exchange($client, $field, $resources),
+            'refresh_token'                 => $this->refresh($client, $field('refresh_token')),
+            DeviceAuthorization::GRANT_TYPE => $this->device($client, $field('device_code'), $resources),
+            default                         => throw new OAuthError('unsupported_grant_type', 'grant_type must be'
+                . ' authorization_code, refresh_token or ' . DeviceAuthorization::GRANT_TYPE),
         };
     }
 
@@ -119,11 +121,54 @@ final readonly class Tokens
         if (! self::pkceMatches($field('code_verifier'), $code['challenge'])) {
             throw new OAuthError('invalid_grant', 'The code verifier does not match the code challenge');
         }
-        $granted = explode(' ', $code['resource']);
+
+        $data = $code['data'] ?? [];
+
+        return $this->issue($client, $code['subject'], $code['scope'], $code['resource'], $data, $resources);
+    }
+
+    /**
+     * RFC 8628 section 3.4: an app polling with its device code.
+     *
+     * @param list<string> $resources the resources the request names: each must be one the device code is for
+     * @return array<string, mixed>
+     * @throws OAuthError
+     * @throws RandomException
+     */
+    private function device(Client $client, #[SensitiveParameter] string $deviceCode, array $resources): array
+    {
+        if (! $this->store instanceof HasDeviceStore) {
+            throw new OAuthError('unsupported_grant_type', 'This server does not offer the device flow');
+        }
+        $code = new DeviceAuthorization($this->config, $this->store)->redeem($client, $deviceCode);
+
+        return $this->issue($client, $code->subject, $code->scope, $code->resource, $code->data, $resources);
+    }
+
+    /**
+     * A new connection of account $subject to app $client, from an approved code or device code: the first token
+     * pair, when $resources (what the token request names) are all ones the approval was for (space-separated
+     * $resource) and the project still allows the account.
+     *
+     * @param array<array-key, mixed> $data
+     * @param list<string> $resources
+     * @return array<string, mixed>
+     * @throws OAuthError
+     * @throws RandomException
+     */
+    private function issue(
+        Client $client,
+        string $subject,
+        string $scope,
+        string $resource,
+        array $data,
+        array $resources,
+    ): array {
+        $granted = explode(' ', $resource);
         if (array_diff($resources, $granted) !== []) {
             throw new OAuthError('invalid_target', 'The code was issued for ' . implode(', ', $granted));
         }
-        if (! ($this->allowed)($code['subject'])) {
+        if (! ($this->allowed)($subject)) {
             throw new OAuthError('invalid_grant', 'The account is no longer active');
         }
         $access = bin2hex(random_bytes(32));
@@ -131,17 +176,17 @@ final readonly class Tokens
         [$accessTtl, $refreshTtl] = $this->lifetimes($client);
         $this->store->createGrant(
             $client->id,
-            $code['subject'],
-            $code['scope'],
-            $code['resource'],
+            $subject,
+            $scope,
+            $resource,
             hash('sha256', $access),
             hash('sha256', $refresh),
             $accessTtl,
             $refreshTtl,
-            $code['data'] ?? [],
+            $data,
         );
 
-        return self::tokens($access, $refresh, $code['scope'], $accessTtl);
+        return self::tokens($access, $refresh, $scope, $accessTtl);
     }
 
     /**

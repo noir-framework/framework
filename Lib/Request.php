@@ -55,6 +55,8 @@ class Request
     public string $clientIp = '';
     /** Raw request body. Read from php://input on first use unless set (Swoole sets it). */
     public ?string $rawBody = null;
+    /** Route's CSRF check passed (it then takes the token out of $post): Csrf::check() would fail now. */
+    public bool $csrfVerified = false;
     private ?array $json = null;
 
     /**

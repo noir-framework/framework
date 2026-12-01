@@ -109,6 +109,10 @@ final class ApiAccessTest extends TestCase
             '/.well-known/oauth-protected-resource'
         ));
         self::assertSame(Dispatcher::FOUND, $dispatcher->dispatch('POST', '/oauth/token')[0]);
+        self::assertSame(
+            [Dispatcher::FOUND, [OAuthController::class, 'deviceAuthorization'], []],
+            $dispatcher->dispatch('POST', '/oauth/device_authorization')
+        );
         self::assertSame(Dispatcher::NOT_FOUND, $dispatcher->dispatch('POST', '/mcp')[0]);
         $config = $api->oauth($this->request);
         self::assertSame(self::API, $config->resourceMetadata($config->resourceAt('api'))['resource']);

@@ -1,5 +1,5 @@
 -- The OAuth 2.1 authorization server of a noirapi MCP endpoint (Noirapi\Lib\Mcp\OAuth\PdoStore, prefix oauth_).
--- Only SHA-256 hashes of client secrets, codes and tokens are stored.
+-- Only SHA-256 hashes of client secrets, codes, device and user codes, and tokens are stored.
 --
 -- oauth_clients: the apps. Dynamic registration (RFC 7591): a random 32-hex client_id, a secret unless the app is a
 -- public client; deleted a day after registration when no account approved it. Client ID Metadata Documents: the
@@ -10,6 +10,10 @@
 -- resource (codes and grants): the resource URLs the tokens are for (RFC 8707 audiences), space-separated.
 -- data (codes and grants): what the consent page attached to the connection (Authorization::approve()'s $data, JSON,
 -- at most 4 KB); null when none. It travels with the code into the grant and never reaches the app.
+-- oauth_devices: device authorization requests (RFC 8628), while the user answers them on the project's page: the
+-- device code and user code (normalised: upper case, no dash) hashes, the device's IP address and the time it asked,
+-- the poll interval (slow_down adds 5 s) and the last poll, the answer and, once approved, the account and the page's
+-- data. An approved row is deleted when its tokens are issued; others an hour after they expire.
 --
 -- Re-runnable. A project that created the tables with a 32-character client_id (an older schema) widens it
 -- with the two ALTER statements at the end.
@@ -60,6 +64,25 @@ CREATE TABLE IF NOT EXISTS `oauth_grants` (
     UNIQUE KEY `refresh` (`refresh_hash`),
     KEY `user` (`user_id`),
     KEY `client` (`client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `oauth_devices` (
+    `device_hash` char(64) NOT NULL,
+    `user_code_hash` char(64) NOT NULL,
+    `client_id` bigint UNSIGNED NOT NULL COMMENT 'oauth_clients.id',
+    `scope` varchar(255) NOT NULL,
+    `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated',
+    `ip` varchar(45) NOT NULL COMMENT 'the device that asked',
+    `created_at` datetime NOT NULL COMMENT 'UTC',
+    `expires_at` datetime NOT NULL COMMENT 'UTC',
+    `poll_interval` smallint UNSIGNED NOT NULL DEFAULT 5 COMMENT 'seconds',
+    `polled_at` datetime DEFAULT NULL COMMENT 'UTC, the last poll',
+    `status` enum('pending', 'approved', 'denied') NOT NULL DEFAULT 'pending',
+    `user_id` varchar(255) DEFAULT NULL COMMENT 'the account subject, once approved',
+    `data` text DEFAULT NULL COMMENT 'JSON, the approval page data',
+    PRIMARY KEY (`device_hash`),
+    UNIQUE KEY `user_code` (`user_code_hash`),
+    KEY `expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Tables created before Client ID Metadata Document support (a char(32) client_id, no fetched_at):

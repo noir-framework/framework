@@ -13,12 +13,13 @@ use Random\RandomException;
 use RuntimeException;
 
 /**
- * The Store in SQL (Lib/Mcp/OAuth/schema.mysql.sql: <prefix>clients, <prefix>codes, <prefix>grants), on a Model's
- * database connection ($driver as for any Model, opened on first use). Times are UTC datetimes.
+ * The Store in SQL (Lib/Mcp/OAuth/schema.mysql.sql: <prefix>clients, <prefix>codes, <prefix>grants, and
+ * <prefix>devices for devices()), on a Model's database connection ($driver as for any Model, opened on first use).
+ * Times are UTC datetimes.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the Store interface's methods
  */
-final class PdoStore implements Store
+final class PdoStore implements Store, HasDeviceStore
 {
     /** Seconds an app may stay registered without any account approving it. */
     private const int UNAPPROVED_TTL = 86_400;
@@ -27,6 +28,7 @@ final class PdoStore implements Store
     private readonly string $clients;
     private readonly string $codes;
     private readonly string $grantsTable;
+    private readonly PdoDeviceStore $devices;
 
     public function __construct(?string $driver = null, string $prefix = 'oauth_')
     {
@@ -34,6 +36,7 @@ final class PdoStore implements Store
         $this->clients = $prefix . 'clients';
         $this->codes = $prefix . 'codes';
         $this->grantsTable = $prefix . 'grants';
+        $this->devices = new PdoDeviceStore($this->model, $this, $prefix . 'devices', $this->clients);
     }
 
     /**
@@ -117,6 +120,12 @@ final class PdoStore implements Store
             isset($row->secret_hash) ? (string) $row->secret_hash : null,
             $fetched === false ? null : $fetched,
         );
+    }
+
+    #[Override]
+    public function devices(): DeviceStore
+    {
+        return $this->devices;
     }
 
     #[Override]

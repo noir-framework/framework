@@ -18,7 +18,8 @@ use stdClass;
 
 /**
  * A project's MCP server for the tests: account 1 is active, every other subject is not; the tools are TestTools.
- * $resources, $mcpPath and $clients go to OAuthConfig (an API besides MCP, no MCP endpoint at all, first-party apps).
+ * $resources, $mcpPath, $clients and $devicePath go to OAuthConfig (an API besides MCP, no MCP endpoint at all,
+ * first-party apps, the device flow's page).
  */
 final class TestApplication implements McpApplication
 {
@@ -34,6 +35,7 @@ final class TestApplication implements McpApplication
         public array $resources = [],
         public string $mcpPath = '/mcp',
         public array $clients = [],
+        public string $devicePath = '',
     ) {
         $this->memory = new MemoryStore();
     }
@@ -57,6 +59,7 @@ final class TestApplication implements McpApplication
             allowedOrigins: ['https://inspector.example'],
             resources: $this->resources,
             clients: $this->clients,
+            devicePath: $this->devicePath,
         );
     }
 

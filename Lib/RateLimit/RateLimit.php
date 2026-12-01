@@ -27,8 +27,8 @@ use function is_string;
  *         login:  {limit: 5, per: 60, block_after: 5, block_for: 900}
  *         api:    {limit: 100, per: minute}      # per: seconds, or second | minute | hour | day
  *
- * `login`, `login_email`, `magic_link` and `totp` have built-in defaults (DEFAULTS); other names must be
- * configured.
+ * `login`, `login_email`, `magic_link`, `totp` and `oauth_device` have built-in defaults (DEFAULTS); other names
+ * must be configured.
  *
  *     RateLimit::for('login')->check($request->clientIp);   // throws TooManyRequestsException
  *     $result = RateLimit::for('api')->hit($token);         // Result, never throws
@@ -40,10 +40,12 @@ use function is_string;
 final class RateLimit
 {
     public const array DEFAULTS = [
-        'login'       => ['limit' => 5, 'per' => 60, 'block_after' => 5, 'block_for' => 900],
-        'login_email' => ['limit' => 20, 'per' => 900],
-        'magic_link'  => ['limit' => 3, 'per' => 900],
-        'totp'        => ['limit' => 5, 'per' => 60, 'block_after' => 3, 'block_for' => 900],
+        'login'        => ['limit' => 5, 'per' => 60, 'block_after' => 5, 'block_for' => 900],
+        'login_email'  => ['limit' => 20, 'per' => 900],
+        'magic_link'   => ['limit' => 3, 'per' => 900],
+        'totp'         => ['limit' => 5, 'per' => 60, 'block_after' => 3, 'block_for' => 900],
+        // OAuth device flow: user codes looked up per client IP (DeviceApproval::pending()).
+        'oauth_device' => ['limit' => 10, 'per' => 600],
     ];
 
     private const array PERIODS = ['second' => 1, 'minute' => 60, 'hour' => 3600, 'day' => 86400];

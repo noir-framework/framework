@@ -12,7 +12,7 @@ use Noirapi\Lib\Request;
 /**
  * The project's OAuthApplication (set by Routes::oauth() or use(), or named by the config's `oauth.application`; else
  * the MCP server's McpApplication) and the services built from it: the framework's OAuth endpoints, the project's
- * consent page (authorization()) and its API routes (bearer()).
+ * consent page (authorization()), its device approval page (devices()) and its API routes (bearer()).
  */
 final class OAuthServer
 {
@@ -68,6 +68,18 @@ final class OAuthServer
             $app->store(),
             static fn (string $subject): bool => $app->account($subject) !== null,
         );
+    }
+
+    /**
+     * The device flow (RFC 8628) on the project's approval page: pending(), approve(), deny().
+     *
+     * @throws LogicException when the application's store keeps no device codes (not a HasDeviceStore)
+     */
+    public static function devices(Request $request): DeviceApproval
+    {
+        $app = self::application();
+
+        return new DeviceApproval($app->oauth($request), $app->store());
     }
 
     public static function registration(Request $request): Registration

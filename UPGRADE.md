@@ -1,3 +1,42 @@
+# Upgrading to noirapi/framework 2.13
+
+No code changes are needed. The OAuth device flow (RFC 8628, docs/oauth.md) is new and off by default; nothing
+changes until `OAuthConfig::$devicePath` is set. To turn it on with `PdoStore` on MySQL/MariaDB, create the new
+table first (re-runnable; use your prefix if `PdoStore` has another one):
+
+```sql
+CREATE TABLE IF NOT EXISTS `oauth_devices` (
+    `device_hash` char(64) NOT NULL,
+    `user_code_hash` char(64) NOT NULL,
+    `client_id` bigint UNSIGNED NOT NULL COMMENT 'oauth_clients.id',
+    `scope` varchar(255) NOT NULL,
+    `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated',
+    `ip` varchar(45) NOT NULL COMMENT 'the device that asked',
+    `created_at` datetime NOT NULL COMMENT 'UTC',
+    `expires_at` datetime NOT NULL COMMENT 'UTC',
+    `poll_interval` smallint UNSIGNED NOT NULL DEFAULT 5 COMMENT 'seconds',
+    `polled_at` datetime DEFAULT NULL COMMENT 'UTC, the last poll',
+    `status` enum('pending', 'approved', 'denied') NOT NULL DEFAULT 'pending',
+    `user_id` varchar(255) DEFAULT NULL COMMENT 'the account subject, once approved',
+    `data` text DEFAULT NULL COMMENT 'JSON, the approval page data',
+    PRIMARY KEY (`device_hash`),
+    UNIQUE KEY `user_code` (`user_code_hash`),
+    KEY `expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+On SQLite the same columns work as `TEXT` / `INTEGER` (the framework ships no SQLite DDL for these tables).
+Worth knowing:
+
+- **The `Store` interface is unchanged.** A project's own `Store` offers the device flow by also implementing
+  `HasDeviceStore` (`devices()` answers a `DeviceStore`); without it, the device grant answers
+  `unsupported_grant_type` and `OAuthServer::devices()` throws a `LogicException`.
+- **`Routes::register()` and `Routes::oauth()` add `POST /oauth/device_authorization`.** A project route at that path
+  would clash.
+- **`Request` has a new public property, `$csrfVerified`**, which `Route` sets when its CSRF check passed. A subclass
+  of `Request` with a property of that name clashes.
+- **`RateLimit::DEFAULTS` has `oauth_device`**, used only by the device flow's approval page.
+
 # Upgrading to noirapi/framework 2.12
 
 No code changes are needed. Check this if an app runs SQLite in the MariaDB dialect and its SQLite-only migrations
