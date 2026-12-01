@@ -48,7 +48,7 @@ final class FirstPartyTest extends TestCase
         Config::set('oauth', null);
     }
 
-    private static function application(string $name = 'Fakturirane for Windows'): TestApplication
+    private static function application(string $name = 'Ledger for Windows'): TestApplication
     {
         return new TestApplication(['api' => '/api'], '/mcp', [
             new FirstPartyClient('desktop', $name, [self::CALLBACK, 'http://[::1]/callback'], ['api'], ['tools'], 600, 7200),
@@ -92,7 +92,7 @@ final class FirstPartyTest extends TestCase
     {
         $authorization = Mcp::authorization($this->request);
         $client = $authorization->client('desktop', 'http://127.0.0.1:53124/callback');
-        self::assertSame(['desktop', 'Fakturirane for Windows'], [$client->clientId, $client->name]);
+        self::assertSame(['desktop', 'Ledger for Windows'], [$client->clientId, $client->name]);
         self::assertSame($client->id, $this->app->memory->client('desktop')?->id, 'stored: grants refer to it');
         self::assertSame($client->id, $authorization->client('desktop', 'http://[::1]:6000/callback')->id);
         foreach (['http://localhost:53124/callback', 'http://127.0.0.1:53124/other', 'https://client.example/cb'] as $uri) {
@@ -121,10 +121,10 @@ final class FirstPartyTest extends TestCase
             'client_id' => 'desktop'], null);
         self::assertSame(600, $refreshed['expires_in']);
 
-        $renamed = self::application('Fakturirane');
+        $renamed = self::application('Ledger');
         $renamed->memory = $this->app->memory;
         Mcp::use($renamed);
-        self::assertSame('Fakturirane', Mcp::authorization($this->request)->client('desktop', $redirect)->name, 'synced');
+        self::assertSame('Ledger', Mcp::authorization($this->request)->client('desktop', $redirect)->name, 'synced');
 
         $gone = new TestApplication(['api' => '/api']);
         $gone->memory = $this->app->memory;
