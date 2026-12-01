@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A desktop app signs in to its hosted service: `Noirapi\Lib\SignIn`** (docs/sign-in.md). Config `sign_in.flow`
+  chooses the way. `browser` (the default): `BrowserSignIn::start()` answers with the desktop shell's
+  `X-Noirapi-Sign-In` headers (authorization URL with `state` and a PKCE S256 challenge), the shell opens the system
+  browser and brings the answer back, and `finish()` checks `state` and exchanges the code with the verifier and the
+  shell's loopback `redirect_uri`. `device` (RFC 8628): `DeviceSignIn::start()` gets the code to show, `poll()` asks
+  for the tokens at the server's interval (5 s more on `slow_down`). `TokenStore` keeps the tokens in the app's data,
+  sealed with sodium under a key from `app_secret_key`; `TokenRefresh` renews them.
 - **OAuth: devices sign in with a code (the device flow, RFC 8628;** docs/oauth.md, "Devices that sign in with a
   code"). A desktop app built on the noirapi desktop shell, a TV app or a command-line tool can now sign in without a
   loopback redirect: it asks `POST /oauth/device_authorization` for a device code and a user code (8 letters of the
