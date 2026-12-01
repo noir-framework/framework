@@ -159,10 +159,11 @@ final class AclCache
 
         $payload = serialize(['stamp' => $stamp] + $packed);
 
-        // Write then rename, so concurrent requests never read a half-written file
-        $tmp = $file . '.' . (int) getmypid() . '.tmp';
-        if (file_put_contents($tmp, $payload) !== false) {
-            rename($tmp, $file);
+        // Write then rename, so concurrent requests never read a half-written file. The temporary name is random, not
+        // the pid: the threads of one process (a desktop app's embedded PHP, FrankenPHP) share a pid.
+        $tmp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
+        if (file_put_contents($tmp, $payload) !== false && ! rename($tmp, $file) && is_file($tmp)) {
+            unlink($tmp);
         }
     }
 }

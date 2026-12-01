@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The route and ACL caches are written under a temporary name of their own.** Both were written to
+  `<file>.<pid>.tmp`, then renamed into place. The request threads of one process (a desktop app's embedded PHP,
+  FrankenPHP) share a pid, so two threads rebuilding the cache at once wrote the same temporary file, and one could
+  rename the other's half-written file into place: a broken `routes.php` that every request then included. The name
+  is random now, and a temporary file whose rename failed is removed.
+
 ## 2.12.0 (2026-12-01)
 
 - **SQLite (MariaDB dialect): SQLite's own JSON functions are no longer replaced** (docs/sqlite-mariadb.md). MariaDB's

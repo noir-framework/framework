@@ -240,13 +240,22 @@ final class Router
             throw new RuntimeException('Failed to create cache directory: ' . $dir);
         }
 
-        // Write then rename, so concurrent requests never include a half-written file
-        $tmp = $file . '.' . (int) getmypid() . '.tmp';
-        if (file_put_contents($tmp, '<?php return ' . var_export($payload, true) . ';' . PHP_EOL) !== false) {
-            rename($tmp, $file);
-            if (function_exists('opcache_invalidate')) {
-                opcache_invalidate($file, true);
+        // Write then rename, so concurrent requests never include a half-written file. The temporary name is random,
+        // not the pid: the threads of one process (a desktop app's embedded PHP, FrankenPHP) share a pid, and two of
+        // them writing one file could rename the other's half-written one into place.
+        $tmp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
+        if (file_put_contents($tmp, '<?php return ' . var_export($payload, true) . ';' . PHP_EOL) === false) {
+            return;
+        }
+        if (! rename($tmp, $file)) {
+            if (is_file($tmp)) {
+                unlink($tmp);
             }
+
+            return;
+        }
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($file, true);
         }
     }
 }

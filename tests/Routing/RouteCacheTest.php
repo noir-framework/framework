@@ -71,6 +71,22 @@ final class RouteCacheTest extends TestCase
         self::assertSame(Dispatcher::FOUND, $dispatcher->dispatch('GET', '/two')[0]);
     }
 
+    public function testWritesBesideAnotherThreadsWrite(): void
+    {
+        // what another request thread of this process (same pid) has open while it writes the cache
+        $dir = $this->root . '/temp/route-cache';
+        mkdir($dir);
+        $busy = $dir . '/routes.php.' . getmypid() . '.tmp';
+        mkdir($busy);
+
+        $builds = 0;
+        $this->dispatcher('/one', $builds);
+
+        rmdir($busy);
+        self::assertFileExists($dir . '/routes.php', 'a name of its own, not the pid shared by every thread');
+        self::assertSame([$dir . '/routes.php'], glob($dir . '/*'), 'no temporary file left behind');
+    }
+
     public function testClosureHandlersAreNotCached(): void
     {
         Router::dispatcher(static function (Router $router): void {
