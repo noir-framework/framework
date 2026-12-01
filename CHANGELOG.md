@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.0 (2026-12-01)
 
 - **SQLite (MariaDB dialect): SQLite's own JSON functions are no longer replaced** (docs/sqlite-mariadb.md). MariaDB's
   JSON functions are registered under private names (`MARIADB_JSON_EXTRACT`, …), and the rewriter calls them under
