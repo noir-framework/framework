@@ -32,10 +32,6 @@ vendor/bin/phpunit --filter LegacyEntryPointRectorTest
 
 Run these (all but `composer install`) in a capped Docker container, never on the host, per the global rules through the shared runner, one suite per container: `~/.claude/docker/test-php/run.sh phpstan 'composer phpstan'` from the repo root (image `test-php:8.5`, container `test-noirapi-<suite>-HHMM`). PHPMD 3's `--exclude` takes one pattern per option: a comma-separated list matches nothing, so it scans `vendor/` and runs out of memory.
 
-## Commits
-
-Conventional Commits, checked by commitlint (`commitlint.config.js`; `npm install`, then `git config core.hooksPath .githooks` runs it on each commit; CI's "Commit messages" job lints every commit of a pull request). The header is `type(scope): subject`, e.g. `fix(session): close the SELECT before the DELETE`. A body is required (30+ characters; the Co-Authored-By/Claude-Session trailers don't count): it gives the reason (the problem, its cause, the decision), not a list of files. History before the rule stays as it is. Releases: `chore(release): X.Y.Z` with a body naming what the release ships.
-
 Rector fixtures are `tests/Rector/*Fixture/*.php.fixture` (input `-----` expected output), not Rector's usual `.php.inc`, so the apps' phpmd skips them. `tests/Rector/FixtureTestCase.php` feeds Rector a temporary `.inc` copy. Rector derives its temp input path by stripping `.inc` and deletes that path afterwards, so pointing it at a non-`.inc` fixture overwrites and **deletes the fixture**.
 
 From an app root (either layout):
@@ -51,6 +47,10 @@ php noirapi/bin/console.php latte-format [--check] [--indent=N|--tabs] [paths]  
 `bin/noirapi` runs `bin/console.php` (`Lib/Console`: cache:clear, config:check, routes:list, make:*, key:generate, db:migrate, and `App\Commands\*` from `app/commands/`) for anything but the three shell tools. It only sets `NOIRAPI_ROOT` (from `COMPOSER_RUNTIME_BIN_DIR` or the cwd) and execs the per-tool scripts, which fall back to `dirname(__DIR__, 2)` for the submodule layout. The dev server writes its pid to `temp/` and logs to `logs/`, and reads optional `<root>/dev-server.ini` settings. `PHP_CLI_SERVER_WORKERS` defaults to 4.
 
 `phpmd.xml` mirrors the shared ruleset in `../phpmd-ruleset` (`noirapi/phpmd-ruleset`); keep the two in sync. PHPMD reads `pdepend.yml.dist` from the working directory, which switches pdepend to its memory cache: the default `~/.pdepend` file cache can report findings from a file's old content. PHPStan and Psalm run here with `tests/stubs/app.stub` declaring the optional `App\*` classes (a `.stub`, not `.php`, so the apps' classmaps never see a second `App\Route`; the test suite aliases `App\Route` to `tests/Support/FakeAppRoute` in `tests/bootstrap.php` for the same reason). Psalm 7 requires a purity annotation on every method and interface (`@psalm-pure`, `-mutation-free`, `-external-mutation-free`, `@psalm-impure`/`@psalm-mutable`); `vendor/bin/psalm --alter --issues=MissingPureAnnotation` adds them. PHPStan's own purity checks are ignored in `phpstan.neon.dist` because the two tools disagree. Psalm's `--alter` writes `@SuppressWarnings ("...")` with a space, which PHPMD then ignores: remove the space. An app's own gate (`composer lint` in a sibling app) may run PHPMD 2.15 from a `tools/phpmd.phar` and its own `phpcs.xml`; an app whose phpstan autoloads its own (older) `noirapi/` submodule reports false "undefined method" errors for new framework APIs.
+
+## Commits
+
+Conventional Commits, checked by commitlint (`commitlint.config.js`; `npm install`, then `git config core.hooksPath .githooks` runs it on each commit; CI's "Commit messages" job lints every commit of a pull request). The header is `type(scope): subject`, e.g. `fix(session): close the SELECT before the DELETE`. A body is required (30+ characters; the Co-Authored-By/Claude-Session trailers don't count): it gives the reason (the problem, its cause, the decision), not a list of files. History before the rule stays as it is. Releases: `chore(release): X.Y.Z` with a body naming what the release ships.
 
 ## Request lifecycle
 
