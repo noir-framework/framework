@@ -61,6 +61,20 @@ final class AclCacheTest extends TestCase
         self::assertSame(2, $this->builds);
     }
 
+    public function testWritesBesideAnotherThreadsWrite(): void
+    {
+        // what another request thread of this process (same pid) has open while it writes the cache
+        $dir = $this->root . '/temp/acl-cache';
+        mkdir($dir);
+        mkdir($dir . '/app.cache.' . getmypid() . '.tmp');
+
+        AclCache::remember($this->builder(), 'app', [$this->source]);
+        AclCache::remember($this->builder(), 'app', [$this->source]);
+
+        self::assertSame(1, $this->builds, 'written under a name of its own, so the second call is a cache hit');
+        self::assertCount(1, glob($dir . '/*.tmp') ?: [], 'only the other thread\'s file, none of ours');
+    }
+
     public function testDefaultsToTheBuilderFileAsSource(): void
     {
         AclCache::remember($this->builder(), 'app');
