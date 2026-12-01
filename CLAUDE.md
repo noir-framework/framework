@@ -87,7 +87,7 @@ The non-PHP migration steps (composer.json, submodule removal, tool configs) are
 
 ## Releases
 
-`master` plus `vX.Y.Z` tags. `.github/workflows/ci.yml` runs `composer validate`, `php -l`, PHPMD, PHPCS, PHPStan, Psalm and PHPUnit on PHP 8.4 and 8.5, plus a coverage summary job (pcov, not enforced) and, on pull requests, commitlint. On a push to `master` or a `v*` tag it then calls Packagist's update-package API, using the `PACKAGIST_USERNAME` / `PACKAGIST_TOKEN` repository secrets (it skips with a warning if they're unset). The `.gitattributes` `export-ignore` rules keep `tests/`, `.github/` and this file out of the dist archive.
+`master` plus `vX.Y.Z` tags. `.github/workflows/ci.yml` runs `composer validate`, `php -l`, PHPMD, PHPCS, PHPStan, Psalm and PHPUnit on PHP 8.4 and 8.5, plus a coverage summary job (pcov, not enforced) and, on pull requests, commitlint. `.github/workflows/secrets.yml` runs gitleaks over the commits each push and pull request adds (redacted, since the log is public; `.gitleaksignore` lists the known test values; a manual run scans the whole history). On a push to `master` or a `v*` tag it then calls Packagist's update-package API, using the `PACKAGIST_USERNAME` / `PACKAGIST_TOKEN` repository secrets (it skips with a warning if they're unset). The `.gitattributes` `export-ignore` rules keep `tests/`, `.github/` and this file out of the dist archive.
 
 ## Docs
 
