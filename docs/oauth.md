@@ -9,6 +9,7 @@ also issues tokens for a project's own API. A project can use it with an MCP ser
   account. It answers the caller as RFC 6750 asks.
 - **Everything else is shared with MCP:** PKCE S256, dynamic registration and Client ID Metadata Documents,
   rotating refresh tokens, revocation, the consent page and the `Store`.
+- **Devices without a browser** can sign in with a code (RFC 8628), when the project turns that on.
 
 ## Set up
 
@@ -36,7 +37,9 @@ also issues tokens for a project's own API. A project can use it with an MCP ser
    - `/.well-known/oauth-protected-resource[/<path>]`: the RFC 9728 metadata of each resource, for example
      `/.well-known/oauth-protected-resource/api`. Without a path it serves the default resource;
    - `/.well-known/oauth-authorization-server`;
-   - `/oauth/register`, `/oauth/token` and `/oauth/revoke`.
+   - `/oauth/register`, `/oauth/token` and `/oauth/revoke`;
+  - `/oauth/device_authorization`, the device flow's endpoint (off unless configured:
+    [below](#devices-that-sign-in-with-a-code-the-device-flow)).
 
 3. **The consent page** is the same as for MCP ([mcp.md](mcp.md#set-up), step 3). Use
    `OAuthServer::authorization($this->request)` (`Mcp::authorization()` is the same thing).
@@ -106,6 +109,81 @@ new OAuthConfig(OAuthConfig::issuerFor($request), ['invoices', 'invoices:read'],
 "Sign in to My App for Windows?", instead of listing what the app may do. Still render the page and wait for the
 click, behind the user's own sign-in and CSRF token: any program on the user's computer can send this client_id and
 listen on a loopback port, so the click is what shows that the user started the sign-in (RFC 8252 section 8.6).
+
+## Devices that sign in with a code (the device flow)
+
+An app that can't take the browser back through a loopback redirect (a TV, a kiosk, a command-line tool, a desktop
+app that prefers not to listen on a port) can sign in with the OAuth 2.0 Device Authorization Grant (RFC 8628). The
+app shows a short code and a URL; the user opens the URL on any device, signs in to the project and approves the
+request; meanwhile the app polls the token endpoint. Since 2.13.
+
+The device flow is **off by default**. It takes two settings:
+
+```php
+new OAuthConfig(OAuthConfig::issuerFor($request), ['invoices', 'invoices:read'], 'My App', '/account/connect',
+    resources: ['api' => '/api'],
+    clients: [new FirstPartyClient('tv', 'My App for TV', [], ['api'], device: true)],
+    devicePath: '/device');
+```
+
+- **`devicePath`:** the project's own page where users enter the code (the `verification_uri`). Without it the device
+  flow is off: the server metadata doesn't advertise it, and the device endpoint and the device grant answer
+  `unsupported_grant_type`.
+- **`device: true`** on a first-party client: only such apps may use it (others get `unauthorized_client`). A
+  client that only signs in this way needs no redirect URI.
+- **`deviceTtl`:** how long a code lives, 600 seconds (the most) by default.
+- **The store** keeps the requests in `devices()` (`HasDeviceStore`): `MemoryStore` and `PdoStore` do. For
+  `PdoStore`, create `oauth_devices` from `Lib/Mcp/OAuth/schema.mysql.sql`. A project's own `Store` implements
+  `HasDeviceStore` to offer the flow.
+
+### What the app does
+
+It uses the standard endpoints and errors of RFC 8628, so any device-flow client works. The server metadata lists
+`device_authorization_endpoint` and the grant type `urn:ietf:params:oauth:grant-type:device_code`.
+
+1. `POST /oauth/device_authorization` with `client_id` (or HTTP Basic), and optionally `scope` and `resource` (as at
+   the token endpoint, RFC 8707). The answer:
+
+   ```json
+   {"device_code": "<64 hex>", "user_code": "BCDF-GHJK", "verification_uri": "https://example.com/device",
+    "verification_uri_complete": "https://example.com/device?user_code=BCDF-GHJK", "expires_in": 600, "interval": 5}
+   ```
+
+   The user code is 8 letters from RFC 8628's 20 consonants (`BCDFGHJKLMNPQRSTVWXZ`), shown as `XXXX-XXXX`. The
+   requested resources and scopes are checked as for the code flow (`invalid_target`; unknown scopes left out).
+2. The app shows `user_code` and `verification_uri` (or a QR code of `verification_uri_complete`).
+3. It polls `POST /oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code` and
+   `client_id`, every `interval` seconds. Until the user answers it gets `authorization_pending`. A poll that comes
+   sooner gets `slow_down`, and the interval grows by 5 seconds for the rest of the request. Then it gets
+   `access_denied` (the user declined), `expired_token` (start again), or the tokens.
+4. The tokens are those of the code flow: the same lifetimes (the client's own `accessTtl` / `refreshTtl`),
+   resources, rotating refresh token and account check (`account()`). A device code gives tokens once; another
+   app's poll with it is `invalid_grant`.
+
+### The approval page
+
+The project renders the page at `devicePath`, behind its own sign-in, like the consent page. `OAuthServer::devices()`
+gives it what it needs:
+
+1. **Find the request:** `$pending = OAuthServer::devices($this->request)->pending($this->request, $code)`, with the
+   code the user typed, or the `user_code` query parameter of `verification_uri_complete`. Case and the dash don't
+   matter. It answers a `DeviceRequest`, or null for an unknown, expired or already answered code.
+2. **Show it:** `$pending->client->name`, `$pending->deviceIp` (the device that asked) and `$pending->requestedAt`
+   (a Unix time), with `scope` and `resources()`. Ask the user whether they started this sign-in on that device.
+   `$pending->firstParty` is true for the project's own apps. The form carries `$pending->fields()` back.
+3. **Answer the form's POST:** look the request up again with `pending()`, then call
+   `approve($this->request, $pending, (string) $user->id)` or `deny($this->request, $pending)`. `approve()` takes a
+   narrower scope and connection data as `Authorization::approve()` does. Both throw an `OAuthError`:
+   `expired_token` when the code expired or was answered meanwhile, `invalid_scope` for a wider scope.
+
+**Against phishing** (RFC 8628 section 5.4), the framework enforces three things:
+
+- **Approving is a POST with the CSRF token.** `approve()` and `deny()` refuse anything else with a 403
+  `OAuthError`, whether or not the project turned `csrf` on (with it on, `Route` has already checked the token).
+  Print `{csrf}` in the form. A link (`verification_uri_complete`) can only fill the code in.
+- **The page shows where the request came from:** the app's name, the device's IP address and the time.
+- **Code lookups are rate limited** per client IP: `oauth_device`, 10 per 10 minutes by default (`rate_limits` in
+  the config changes it). Past the limit, `pending()` throws a `TooManyRequestsException` (429 with `Retry-After`).
 
 ## Notes
 

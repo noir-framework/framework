@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Mcp\OAuth;
 
 use InvalidArgumentException;
-use JsonException;
 use Random\RandomException;
 
 /**
@@ -37,7 +36,7 @@ final readonly class Authorization
         $client = null;
         $firstParty = is_string($clientId) ? $this->config->clients[$clientId] ?? null : null;
         if ($firstParty !== null) {
-            $client = $this->firstParty($firstParty);
+            $client = $firstParty->stored($this->store);
         } elseif (is_string($clientId) && preg_match('/^[0-9a-f]{32}$/', $clientId) === 1) {
             $client = $this->store->client($clientId);
         } elseif (is_string($clientId) && ClientDocuments::isDocumentUrl($clientId)) {
@@ -55,21 +54,6 @@ final readonly class Authorization
     }
 
     /**
-     * The store's row of a first-party client (grants refer to it), written when the config's name or redirect URIs
-     * are new to it. It is kept like a metadata document's: a public client that the cleanup of unapproved
-     * registrations leaves alone.
-     */
-    private function firstParty(FirstPartyClient $config): Client
-    {
-        $stored = $this->store->client($config->clientId);
-        if ($stored !== null && $stored->name === $config->name && $stored->redirectUris === $config->redirectUris) {
-            return $stored;
-        }
-
-        return $this->store->saveDocumentClient($config->clientId, $config->name, $config->redirectUris);
-    }
-
-    /**
      * The rest of the request (query or form fields) for $client, checked. `resource` may name several resources
      * (RFC 8707): as a list, space-separated, or repeated in the query string (use query() for that, since PHP's own
      * parsing keeps only the last one).
@@ -83,25 +67,17 @@ final readonly class Authorization
     {
         $text = static fn (string $key): string => is_string($data[$key] ?? null) ? (string) $data[$key] : '';
         self::checkFlow($text('response_type'), $text('code_challenge_method'), $text('code_challenge'), $text('state'));
-        $firstParty = $this->config->clients[$client->clientId] ?? null;
-        $offered = $firstParty?->resourcesOf($this->config->resources()) ?? $this->config->resources();
-        $resources = self::resources($data['resource'] ?? null);
-        if (array_diff($resources, $offered) !== []) {
-            throw new OAuthError('invalid_target', 'This server only issues tokens for ' . implode(', ', $offered)
-                . ($firstParty === null ? '' : ' to this app'));
-        }
-        // Scopes this server (or this app) does not have are left out (RFC 6749 3.3: it may grant less than asked).
-        $scopes = $firstParty?->scopesOf($this->config->scopes) ?? $this->config->scopes;
-        $known = array_values(array_intersect(explode(' ', $text('scope')), $scopes));
+        $consent = new Consent($this->config);
+        $resource = $consent->resource($client->clientId, $data['resource'] ?? null);
 
         return new AuthorizationRequest(
             $client,
             $text('redirect_uri'),
             $text('code_challenge'),
             $text('state'),
-            implode(' ', $known === [] ? $scopes : array_unique($known)),
-            $resources === [] ? array_values($offered)[0] ?? $this->config->defaultResource() : implode(' ', $resources),
-            $firstParty !== null,
+            $consent->scope($client->clientId, $text('scope')),
+            $resource,
+            isset($this->config->clients[$client->clientId]),
         );
     }
 
@@ -191,15 +167,8 @@ final readonly class Authorization
         ?string $scope = null,
         array $data = [],
     ): string {
-        self::checkData($data);
-        $granted = $request->scope;
-        if ($scope !== null) {
-            $granted = implode(' ', array_values(array_unique(array_filter(explode(' ', trim($scope))))));
-            if (! $this->config->narrows($request->scope, $granted)) {
-                throw new OAuthError('invalid_scope', 'The approved scope (' . $granted . ') is not within the'
-                    . ' requested one (' . $request->scope . ')');
-            }
-        }
+        Consent::checkData($data);
+        $granted = new Consent($this->config)->narrowed($request->scope, $scope);
         $code = bin2hex(random_bytes(32));
         $this->store->addCode(hash('sha256', $code), [
             'client'       => $request->client->id,
@@ -213,24 +182,6 @@ final readonly class Authorization
         $this->store->clientApproved($request->client->id);
 
         return $this->back($request->redirectUri, ['code' => $code, 'state' => $request->state]);
-    }
-
-    /**
-     * @param array<array-key, mixed> $data
-     * @throws InvalidArgumentException
-     *
-     * @psalm-pure
-     */
-    private static function checkData(array $data): void
-    {
-        try {
-            $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } catch (JsonException $e) {
-            throw new InvalidArgumentException('The connection data is not JSON-serialisable', 0, $e);
-        }
-        if (strlen($json) > self::MAX_DATA) {
-            throw new InvalidArgumentException('The connection data is over ' . self::MAX_DATA . ' bytes as JSON');
-        }
     }
 
     /**

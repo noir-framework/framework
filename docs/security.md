@@ -183,8 +183,8 @@ servers use `memcached` or `pdo`. `memory` lasts one PHP process only, which is 
 PHP-FPM; it is the fallback without APCu, for tests and Swoole. APCu needs
 `apc.use_request_time = 0`.
 
-`login`, `login_email`, `magic_link` and `totp` have built-in defaults (`RateLimit::DEFAULTS`); any other name
-must be configured.
+`login`, `login_email`, `magic_link`, `totp` and `oauth_device` (the OAuth device flow's code lookups,
+docs/oauth.md) have built-in defaults (`RateLimit::DEFAULTS`); any other name must be configured.
 
 ### On a controller action
 

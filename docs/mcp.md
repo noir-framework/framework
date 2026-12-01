@@ -57,7 +57,9 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
    - `POST /mcp` (GET and DELETE answer 405);
    - `/.well-known/oauth-protected-resource[/mcp]` (and `/<path>` of every other resource, [oauth.md](oauth.md))
      and `/.well-known/oauth-authorization-server`;
-   - `/oauth/register`, `/oauth/token` and `/oauth/revoke`.
+   - `/oauth/register`, `/oauth/token` and `/oauth/revoke`;
+   - `/oauth/device_authorization` (the device flow, off unless configured:
+     [oauth.md](oauth.md#devices-that-sign-in-with-a-code-the-device-flow)).
 
    If `App\Route` uses FastRoute's `cachedDispatcher` (or `simpleDispatcher` with a `cacheFile`), the registration
    doesn't run once the cache exists. Then also name the class in the config, as
@@ -97,8 +99,8 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
 
 5. **Configure** (optional):
    - `public_url`: the issuer, when the request's own host isn't the public one (behind a proxy).
-   - Rate limits `mcp` (per account), `oauth_register` and `oauth_token` (per client IP): each one applies when
-     `rate_limits` defines it.
+   - Rate limits `mcp` (per account), `oauth_register` and `oauth_token` (per client IP; also on the device flow's
+     endpoint): each one applies when `rate_limits` defines it.
 
 An account's "My apps" page can use `Mcp::application()->store()->grants($subject)` and `removeGrant($id, $subject)`.
 

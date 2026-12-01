@@ -345,6 +345,7 @@ class Route
         if (Csrf::check($this->request)) {
             // Keep the token out of what nette/schema structures validate.
             unset($this->request->post[Csrf::FIELD]);
+            $this->request->csrfVerified = true;
 
             return;
         }

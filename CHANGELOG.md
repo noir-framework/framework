@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **OAuth: devices sign in with a code (the device flow, RFC 8628;** docs/oauth.md, "Devices that sign in with a
+  code"). A desktop app built on the noirapi desktop shell, a TV app or a command-line tool can now sign in without a
+  loopback redirect: it asks `POST /oauth/device_authorization` for a device code and a user code (8 letters of the
+  RFC's 20 consonants, `XXXX-XXXX`, 600 seconds at most), shows the code and the project's page, and polls the token
+  endpoint with `grant_type=urn:ietf:params:oauth:grant-type:device_code` (`authorization_pending`, `slow_down`,
+  `expired_token`, `access_denied`). The tokens are those of the code flow: same lifetimes, resources, refresh
+  rotation and account check, one use per device code. The project's page (`OAuthConfig::$devicePath`, behind its
+  sign-in) finds the request with `OAuthServer::devices()->pending()`, shows the app's name and the device's IP
+  address and request time, and answers with `approve()` or `deny()`, which only take a POST with the framework's CSRF
+  token; code lookups are rate limited per IP (`oauth_device`, 10 per 10 minutes by default). Off by default: it
+  needs `devicePath` and `device: true` on a first-party client, and is advertised in the server metadata only then.
+  Codes are stored as hashes in the new `oauth_devices` table (`PdoStore::devices()`); a project's own `Store` offers
+  the flow by implementing `HasDeviceStore`. `Request::$csrfVerified` tells that `Route` has checked a request's CSRF
+  token. Upgrading: see UPGRADE.md.
 - **Inside the desktop shell, Tracy logs into the shell's `php.log`.** An app on the noirapi desktop shell had two
   logs side by side: the shell's `logs/php.log` (each request, PHP's own messages) and Tracy's files (`exception.log`,
   `error.log`, `warning.log`, an `exception-*.html` for each exception). When PHP runs in the shell

@@ -8,11 +8,12 @@ use Override;
 use Random\RandomException;
 
 /**
- * The Store in memory, for tests and development: nothing outlives the process.
+ * The Store in memory, for tests and development: nothing outlives the process. devices() keeps the device flow's
+ * requests.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the Store interface's methods
  */
-final class MemoryStore implements Store
+final class MemoryStore implements Store, HasDeviceStore
 {
     /** @var array<string, Client> by client_id */
     private array $clients = [];
@@ -23,6 +24,7 @@ final class MemoryStore implements Store
      *     refresh_expires: int}> */
     private array $grants = [];
     private int $nextId = 1;
+    private ?MemoryDeviceStore $devices = null;
 
     /**
      * @param list<string> $redirectUris
@@ -58,6 +60,12 @@ final class MemoryStore implements Store
     public function client(string $clientId): ?Client
     {
         return $this->clients[$clientId] ?? null;
+    }
+
+    #[Override]
+    public function devices(): DeviceStore
+    {
+        return $this->devices ??= new MemoryDeviceStore();
     }
 
     #[Override]

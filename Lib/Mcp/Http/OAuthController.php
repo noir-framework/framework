@@ -8,6 +8,7 @@ use Noirapi\Config;
 use Noirapi\Lib\Attributes\SkipCsrf;
 use Noirapi\Lib\Controller;
 use Noirapi\Lib\Mcp\OAuth\Authorization;
+use Noirapi\Lib\Mcp\OAuth\DeviceAuthorization;
 use Noirapi\Lib\Mcp\OAuth\OAuthError;
 use Noirapi\Lib\Mcp\OAuth\OAuthServer;
 use Noirapi\Lib\Mcp\Server;
@@ -18,8 +19,9 @@ use Tracy\Debugger;
 /**
  * The OAuth endpoints of the project's authorization server (OAuthServer): the metadata an app discovers (RFC 9728
  * protected resource, one per resource, RFC 8414 authorization server), dynamic registration (RFC 7591, JSON), the
- * token endpoint and revocation (RFC 7009), both form-encoded. Rate limits `oauth_register` and `oauth_token` (per
- * client IP) apply when the config defines them. The consent page is the project's own (OAuthServer::authorization()).
+ * token endpoint, revocation (RFC 7009) and the device authorization endpoint (RFC 8628), all three form-encoded.
+ * Rate limits `oauth_register` and `oauth_token` (per client IP; the latter also on the device authorization endpoint)
+ * apply when the config defines them. The consent page is the project's own (OAuthServer::authorization()).
  *
  * @psalm-api the router calls it (Routes::register(), Routes::oauth())
  */
@@ -79,6 +81,32 @@ final class OAuthController extends Controller
             $tokens = OAuthServer::tokens($this->request)->token($this->form(), $this->request->header('Authorization'));
 
             return $this->answer(200, $tokens)->addHeader('Pragma', 'no-cache');
+        } catch (OAuthError $e) {
+            return $this->failure($e);
+        }
+    }
+
+    /**
+     * RFC 8628 section 3.1: an app asks for a device code and a user code.
+     *
+     * @throws RandomException
+     */
+    public function deviceAuthorization(): Response
+    {
+        $limited = Server::limited($this->response, 'oauth_token', $this->request->clientIp);
+        if ($limited !== null) {
+            return $limited;
+        }
+
+        try {
+            $app = OAuthServer::application();
+            $codes = new DeviceAuthorization($app->oauth($this->request), $app->store())->issue(
+                $this->form(),
+                $this->request->header('Authorization'),
+                $this->request->clientIp,
+            );
+
+            return $this->answer(200, $codes)->addHeader('Pragma', 'no-cache');
         } catch (OAuthError $e) {
             return $this->failure($e);
         }

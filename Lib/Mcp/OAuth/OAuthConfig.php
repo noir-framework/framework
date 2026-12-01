@@ -13,12 +13,15 @@ use Noirapi\Lib\Request;
  * tokens (the issuer, the project's public URL), the protected resources tokens can be for (RFC 8707 audiences: the
  * MCP endpoint's URL unless mcpPath is '', plus $resources), the consent page the project renders
  * (authorizationPath), the scopes, the token lifetimes and the browser origins allowed to call the MCP endpoint
- * besides the issuer's own.
+ * besides the issuer's own. The device flow (RFC 8628, DeviceAuthorization) is off unless devicePath names the page
+ * where users enter a device's code, and then only for first-party clients that allow it.
  */
 final readonly class OAuthConfig
 {
     /** The name of the MCP endpoint among resources(). */
     public const string MCP = 'mcp';
+    /** RFC 8628 section 3.2: a device code lives this long at most (seconds). */
+    public const int MAX_DEVICE_TTL = 600;
 
     /** @var array<string, FirstPartyClient> the project's own apps, by client_id */
     public array $clients;
@@ -31,8 +34,12 @@ final readonly class OAuthConfig
      * @param array<string, string> $resources name => path on the issuer (e.g. ['api' => '/api']): more resources a
      *     token can be for besides the MCP endpoint; the name `mcp` is the MCP endpoint's own
      * @param list<FirstPartyClient> $clients the project's own apps (a desktop app signing in to its backend)
-     * @throws InvalidArgumentException when a resource is not a path or is named `mcp`, or a client names a resource or
-     *     scope this server does not have, or shares its client_id with another
+     * @param string $devicePath the project's page where a user enters a device's code (RFC 8628 verification_uri),
+     *     such as /device; '' (the default) turns the device flow off
+     * @param int $deviceTtl seconds a device code lives, at most MAX_DEVICE_TTL
+     * @throws InvalidArgumentException when a resource is not a path or is named `mcp`, a client names a resource or
+     *     scope this server does not have, shares its client_id with another or allows the device flow while
+     *     devicePath is '', or devicePath or deviceTtl is out of range
      *
      * @SuppressWarnings("PHPMD.ExcessiveParameterList") public API: settings are added at the end, as named
      *     arguments with defaults, so existing projects keep working
@@ -53,7 +60,14 @@ final readonly class OAuthConfig
         public array $impliedScopes = [],
         public array $resources = [],
         array $clients = [],
+        public string $devicePath = '',
+        public int $deviceTtl = self::MAX_DEVICE_TTL,
     ) {
+        $pathOk = $devicePath === '' || preg_match('~^/[^\s#]*$~', $devicePath) === 1;
+        if (! $pathOk || $deviceTtl < 1 || $deviceTtl > self::MAX_DEVICE_TTL) {
+            throw new InvalidArgumentException('devicePath must be \'\' or a path such as /device, and deviceTtl 1 to '
+                . self::MAX_DEVICE_TTL . ' seconds');
+        }
         foreach ($resources as $name => $path) {
             if ($name === self::MCP || preg_match('~^/[^\s?#]*$~', $path) !== 1 || rtrim($path, '/') === '') {
                 throw new InvalidArgumentException('Resource ' . $name . ' must be a path such as /api, not named '
@@ -80,6 +94,10 @@ final readonly class OAuthConfig
                 throw new InvalidArgumentException('First-party client ' . $client->clientId . ': a second one with'
                     . ' this id, or resources or scopes this server does not have ('
                     . implode(' ', [...$resources, ...$scopes]) . ')');
+            }
+            if ($client->device && $this->devicePath === '') {
+                throw new InvalidArgumentException('First-party client ' . $client->clientId . ' uses the device'
+                    . ' flow: set devicePath, the page where users enter its code');
             }
             $byId[$client->clientId] = $client;
         }
@@ -236,6 +254,10 @@ final readonly class OAuthConfig
         ];
         if ($this->documentationPath !== '') {
             $metadata['service_documentation'] = $this->issuer . $this->documentationPath;
+        }
+        if ($this->devicePath !== '') {
+            $metadata['device_authorization_endpoint'] = $this->issuer . '/oauth/device_authorization';
+            $metadata['grant_types_supported'][] = DeviceAuthorization::GRANT_TYPE;
         }
 
         return $metadata;

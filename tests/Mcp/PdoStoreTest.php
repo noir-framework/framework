@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Noirapi\Tests\Mcp;
 
 use Noirapi\Config;
+use Noirapi\Lib\Mcp\OAuth\DeviceCode;
+use Noirapi\Lib\Mcp\OAuth\PdoDeviceStore;
 use Noirapi\Lib\Mcp\OAuth\PdoStore;
 use Noirapi\Lib\Model;
 use Override;
@@ -12,9 +14,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The SQL Store on SQLite (the same statements as on MySQL): apps, codes, connections, rotation, revocation.
+ * The SQL Store on SQLite (the same statements as on MySQL): apps, codes, connections, rotation, revocation, device
+ * codes.
  */
 #[CoversClass(PdoStore::class)]
+#[CoversClass(PdoDeviceStore::class)]
 final class PdoStoreTest extends TestCase
 {
     private string $file = '';
@@ -37,6 +41,10 @@ final class PdoStoreTest extends TestCase
             . ' user_id TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL, access_hash TEXT NOT NULL UNIQUE,'
             . ' access_expires TEXT NOT NULL, refresh_hash TEXT NOT NULL UNIQUE, refresh_expires TEXT NOT NULL,'
             . ' created_at TEXT NOT NULL, used_at TEXT, data TEXT)');
+        $pdo->exec('CREATE TABLE oauth_devices (device_hash TEXT PRIMARY KEY, user_code_hash TEXT NOT NULL UNIQUE,'
+            . ' client_id INTEGER NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL, ip TEXT NOT NULL,'
+            . ' created_at TEXT NOT NULL, expires_at TEXT NOT NULL, poll_interval INTEGER NOT NULL DEFAULT 5,'
+            . ' polled_at TEXT, status TEXT NOT NULL DEFAULT \'pending\', user_id TEXT, data TEXT)');
     }
 
     #[Override]
@@ -105,5 +113,46 @@ final class PdoStoreTest extends TestCase
         self::assertFalse($store->removeGrant($id, '7'));
         self::assertTrue($store->removeGrant($id, '42'));
         self::assertSame([], $store->grants('42'));
+    }
+
+    public function testDeviceCodes(): void
+    {
+        $store = new PdoStore();
+        $client = $store->saveDocumentClient('tvapp', 'Ledger for TV', []);
+        $store = $store->devices();
+        $now = time();
+        $store->addDevice('d1', 'u1', new DeviceCode($client, 'tools', 'https://r.test/api', '192.0.2.10', $now, $now + 600));
+        $store->addDevice('d2', 'u2', new DeviceCode($client, 'tools', 'https://r.test/api', '192.0.2.10', $now - 900, $now - 300));
+
+        $pending = $store->pendingDevice('u1');
+        self::assertSame(['Ledger for TV', 'tools', '192.0.2.10', $now, $now + 600, 5, DeviceCode::PENDING], [
+            $pending?->client->name, $pending?->scope, $pending?->deviceIp, $pending?->createdAt, $pending?->expiresAt,
+            $pending?->interval, $pending?->status,
+        ]);
+        self::assertNull($store->pendingDevice('u2'), 'expired');
+        self::assertSame(DeviceCode::PENDING, $store->pollDevice('d2', $now)[0]->status ?? null, 'polls see it expired');
+
+        $first = $store->pollDevice('d1', $now);
+        self::assertNotNull($first);
+        self::assertNull($first[1], 'the first poll');
+        self::assertSame($now, $store->pollDevice('d1', $now + 1)[1] ?? null, 'the previous poll');
+        $store->slowDevice('d1');
+        self::assertSame(10, $store->pollDevice('d1', $now + 2)[0]->interval ?? null);
+        self::assertFalse($store->takeDevice('d1'), 'not approved yet');
+
+        self::assertTrue($store->approveDevice('u1', '42', 'tools:read', ['companies' => [3]]));
+        self::assertFalse($store->denyDevice('u1'), 'answered once');
+        self::assertNull($store->pendingDevice('u1'));
+        $approved = $store->pollDevice('d1', $now + 20)[0] ?? null;
+        self::assertSame([DeviceCode::APPROVED, '42', 'tools:read', ['companies' => [3]]], [$approved?->status,
+            $approved?->subject, $approved?->scope, $approved?->data]);
+        self::assertTrue($store->takeDevice('d1'));
+        self::assertFalse($store->takeDevice('d1'), 'one use');
+        self::assertNull($store->pollDevice('d1', $now));
+
+        $store->addDevice('d3', 'u3', new DeviceCode($client, 'tools', 'https://r.test/api', '192.0.2.11', $now, $now + 600));
+        self::assertTrue($store->denyDevice('u3'));
+        self::assertSame(DeviceCode::DENIED, $store->pollDevice('d3', $now)[0]->status ?? null);
+        self::assertFalse($store->takeDevice('d3'));
     }
 }
