@@ -149,6 +149,19 @@ unrewritten (`Sqlite::execNative()`).
 - Paths: `$`, `.key`, `."key with spaces"`, `[n]`, `[*]`, `.*`. Other forms (`**`, `[last]`, ranges) are refused.
 - SQLite's `->` and `->>` are not MariaDB syntax and stay SQLite's.
 
+**SQLite's own JSON functions stay SQLite's.** The MariaDB versions are registered under private names
+(`MARIADB_JSON_EXTRACT`, …), and the rewriter turns every `JSON_…(` call into them. SQL that is not rewritten keeps
+SQLite's `json_extract()`, `json_valid()`, `json_type()`, `json_array()`, `json_object()`, `json_quote()`, `json_set()`,
+`json_insert()`, `json_replace()` and `json_remove()`: migrations in the SQLite-only folder (`execNative()`) and the
+triggers, views, CHECKs and indexes they store. So `json_extract('{"id":"ab"}', '$.id')` is `ab` in a SQLite trigger
+and `"ab"` in a query written for MariaDB. The JSON names SQLite has no function for (`JSON_VALUE`, `JSON_UNQUOTE`, …)
+are also registered under their own names, so they work in native SQL too.
+
+The other MariaDB functions are registered under their own names and replace SQLite's for every statement on the
+connection, native SQL included: `LOWER`, `UPPER`, `LENGTH`, `SUBSTR`/`SUBSTRING`, `INSTR`, `HEX`, `FORMAT` and
+`LIKE` (the `LIKE` operator calls it) answer MariaDB's way. For example, `LOWER()` and `LIKE` fold every script, not only
+ASCII. A SQLite-only migration that relies on SQLite's ASCII-only `LIKE` or `LOWER()` gets MariaDB's answers too.
+
 **`GROUP_CONCAT([DISTINCT] e1[, e2…] [ORDER BY k [ASC|DESC], …] [SEPARATOR 's'] [LIMIT [offset,] n])`** is a PHP
 aggregate: rows with a NULL value are left out, DISTINCT and ORDER BY compare as `utf8mb4_general_ci`, NULL keys sort
 first, no rows give NULL. MariaDB's 1 MB `group_concat_max_len` cut is not applied.

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **SQLite (MariaDB dialect): SQLite's own JSON functions are no longer replaced** (docs/sqlite-mariadb.md). MariaDB's
+  JSON functions are registered under private names (`MARIADB_JSON_EXTRACT`, …), and the rewriter calls them under
+  those names. SQL that is not rewritten (SQLite-only migrations through `execNative()`, and the triggers, views, CHECKs
+  and indexes they store) gets SQLite's own `json_extract()`, `json_valid()`, `json_type()`, `json_array()`,
+  `json_object()`, `json_quote()`, `json_set()`, `json_insert()`, `json_replace()` and `json_remove()` again. Before
+  this, a native trigger's `json_extract(doc, '$.id')` gave MariaDB's `"ab"` (with the quotes), not SQLite's `ab`.
+  JSON names SQLite lacks (`JSON_VALUE`, …) are still registered under their own names too. `LOWER`, `UPPER`, `LENGTH`,
+  `SUBSTR`, `INSTR`, `HEX`, `FORMAT` and `LIKE` still replace SQLite's on the whole connection, as now documented.
+  Upgrading: see UPGRADE.md.
+
 ## 2.11.1 (2026-11-30)
 
 - An exception from an action whose response is a download (PDF, CSV, ZIP, an image, anything but HTML, JSON, XML

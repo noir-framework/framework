@@ -1,3 +1,18 @@
+# Upgrading to noirapi/framework 2.12
+
+No code changes are needed. Check this if an app runs SQLite in the MariaDB dialect and its SQLite-only migrations
+(`db.sqlite.migrations`, run through `execNative()`) use `json_extract()`, `json_valid()`, `json_type()`,
+`json_array()`, `json_object()`, `json_quote()`, `json_set()`, `json_insert()`, `json_replace()` or `json_remove()`.
+Those names now run SQLite's own functions, not MariaDB's (docs/sqlite-mariadb.md):
+
+- **Triggers and views** now compute SQLite's answers. That's usually what their author meant (`json_extract()` of a
+  string is `ab`, not `"ab"`).
+- **An index on one of these expressions** was built with MariaDB's answers: run `REINDEX` once after upgrading.
+- **`CHECK (json_valid(col))` on a column that may be NULL**: SQLite's `json_valid(NULL)` may be 0 (it is on SQLite 3.40),
+  so a NULL now fails the check there. Write `CHECK (col IS NULL OR json_valid(col))`.
+
+Queries written for MariaDB (the query builder, hand-written SQL) keep MariaDB's answers.
+
 # Upgrading to noirapi/framework 2.10
 
 No code changes are needed. Apps with an MCP server (or the authorization server) on `PdoStore` and MySQL/MariaDB
