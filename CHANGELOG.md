@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.1 (2026-12-01)
 
 - **The route and ACL caches are written under a temporary name of their own.** Both were written to
   `<file>.<pid>.tmp`, then renamed into place. The request threads of one process (a desktop app's embedded PHP,
