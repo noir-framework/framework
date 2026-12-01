@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Inside the desktop shell, Tracy logs into the shell's `php.log`.** An app on the noirapi desktop shell had two
+  logs side by side: the shell's `logs/php.log` (each request, PHP's own messages) and Tracy's files (`exception.log`,
+  `error.log`, `warning.log`, an `exception-*.html` for each exception). When PHP runs in the shell
+  (`PHP_SAPI` is `noirapi-shell`), `Kernel` now gives Tracy a `ShellLogger`, which sends every entry to PHP's own log
+  (`error_log()`), so the app's exceptions, warnings and notices sit in `php.log` between the requests they belong
+  to; an exception keeps its stack trace, and nothing is e-mailed. Tracy's bar and error pages are unchanged, and
+  so is every other server. Tracy's session storage choice moved from `Kernel` to `TracyFileSession::forThisApp()`.
+
 ## 2.12.1 (2026-12-01)
 
 - **The route and ACL caches are written under a temporary name of their own.** Both were written to
