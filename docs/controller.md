@@ -278,6 +278,11 @@ return $this->forward($this->referer());
 $url = $this->referer(same_domain: false);
 ```
 
+A referer is on the same domain when its host (case-insensitive) and port match the request's host (`Host`, or
+`X-Forwarded-Host` from a trusted proxy). A missing port means the scheme's default on both sides, so `localhost:8000`
+matches `http://localhost:8000/form`, and `example.com` matches `https://example.com/form`. The scheme is not compared:
+the result is a path on this host either way.
+
 ---
 
 ## ACL Checks

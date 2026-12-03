@@ -56,6 +56,39 @@ final class ControllerTest extends TestCase
         self::assertSame('/', self::controller(['HTTP_REFERER' => 'javascript://evil.test/%0aalert(1)'])->referer(false));
     }
 
+    public function testRefererOnTheDefaultPort(): void
+    {
+        foreach (['https://app.test/a?b=1', 'http://app.test/a?b=1', 'https://APP.test/a?b=1', 'https://app.test:443/a?b=1'] as $referer) {
+            self::assertSame('/a?b=1', self::controller(['HTTP_REFERER' => $referer])->referer(), $referer);
+        }
+        self::assertSame('/a', self::controller(['HTTP_HOST' => 'app.test:443', 'HTTP_REFERER' => 'https://app.test/a'])->referer());
+        self::assertSame('/', self::controller(['HTTP_REFERER' => 'https://app.test:8443/a'])->referer());
+    }
+
+    public function testRefererOnANonDefaultPort(): void
+    {
+        $server = ['HTTP_HOST' => 'localhost:8000'];
+
+        self::assertSame('/form?x=1', self::controller($server + ['HTTP_REFERER' => 'http://localhost:8000/form?x=1'])->referer());
+        self::assertSame('/', self::controller($server + ['HTTP_REFERER' => 'http://localhost:8001/form'])->referer());
+        self::assertSame('/', self::controller($server + ['HTTP_REFERER' => 'http://localhost/form'])->referer());
+        self::assertSame('http://localhost:8001/form', self::controller($server + ['HTTP_REFERER' => 'http://localhost:8001/form'])->referer(false));
+
+        $ipv6 = ['HTTP_HOST' => '[::1]:8099'];
+        self::assertSame('/x', self::controller($ipv6 + ['HTTP_REFERER' => 'http://[::1]:8099/x'])->referer());
+        self::assertSame('/', self::controller($ipv6 + ['HTTP_REFERER' => 'http://[::1]:8000/x'])->referer());
+    }
+
+    public function testRefererFromAForeignHostOnOurPort(): void
+    {
+        $server = ['HTTP_HOST' => 'localhost:8000'];
+
+        self::assertSame('/', self::controller($server + ['HTTP_REFERER' => 'http://evil.test:8000/x'])->referer());
+        self::assertSame('/', self::controller($server + ['HTTP_REFERER' => 'http://localhost.evil.test:8000/x'])->referer());
+        self::assertSame('/', self::controller($server + ['HTTP_REFERER' => 'http://evil.test/localhost:8000/x'])->referer());
+        self::assertSame('/', self::controller(['HTTP_HOST' => '', 'HTTP_REFERER' => 'http://evil.test/x'])->referer());
+    }
+
     public function testRefererKeepsLanguages(): void
     {
         Config::set('languages', ['en' => 'English', 'bg' => 'Български']);

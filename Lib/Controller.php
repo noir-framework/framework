@@ -289,7 +289,7 @@ class Controller
             return $clean;
         }
 
-        if ($parsed['host'] === $this->server['HTTP_HOST']) {
+        if ($this->isOwnOrigin($parsed)) {
             return $this->refererSameDomainPath($parsed);
         }
 
@@ -298,6 +298,52 @@ class Controller
         }
 
         return $this->refererCrossDomainUrl($parsed);
+    }
+
+    /**
+     * Whether the referer is on this request's host and port. Hosts compare case-insensitively; a missing port is
+     * the default port of the referer's scheme on both sides, so `localhost:8000` matches
+     * `http://localhost:8000/x` and `example.com` matches `https://example.com/x` or `https://example.com:443/x`.
+     * The scheme itself is not compared: behind a TLS-terminating proxy that is not in trusted_proxies the
+     * request looks like plain HTTP while the browser's referer is https, and the result is a path on this host
+     * either way.
+     *
+     * @param array{host: string, scheme?: string, port?: int, ...} $parsed
+     *
+     * @psalm-mutation-free
+     */
+    private function isOwnOrigin(array $parsed): bool
+    {
+        // Request::$hostname honours X-Forwarded-Host from trusted proxies; a Request built by hand may lack it.
+        $ours = isset($this->request->hostname) ? $this->request->hostname : ($this->server['HTTP_HOST'] ?? '');
+        [$host, $port] = self::splitHostPort(is_string($ours) ? $ours : '');
+        if ($host === '' || strcasecmp($host, $parsed['host']) !== 0) {
+            return false;
+        }
+
+        $default = match (strtolower($parsed['scheme'] ?? '')) {
+            'http' => 80,
+            'https' => 443,
+            default => null,
+        };
+
+        return ($parsed['port'] ?? $default) === ($port ?? $default);
+    }
+
+    /**
+     * Splits a Host header value (`example.com`, `example.com:8000`, `[::1]:8000`) into host and port.
+     *
+     * @return array{0: string, 1: int|null} ['', null] when it is not a host
+     *
+     * @psalm-pure
+     */
+    private static function splitHostPort(string $value): array
+    {
+        if (preg_match('/^(\[[0-9A-Fa-f:.]+\]|[^:\[\]]+)(?::(\d{1,5}))?$/', $value, $match) !== 1) {
+            return ['', null];
+        }
+
+        return [$match[1], isset($match[2]) ? (int) $match[2] : null];
     }
 
     /**
@@ -359,11 +405,12 @@ class Controller
             return '/';
         }
 
+        $origin = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
         if (isset($parsed['query'])) {
-            return $parsed['scheme'] . '://' . $parsed['host'] . $parsed['path'] . '?' . $parsed['query'];
+            return $origin . $parsed['path'] . '?' . $parsed['query'];
         }
 
-        return $parsed['scheme'] . '://' . $parsed['host'] . $parsed['path'];
+        return $origin . $parsed['path'];
     }
 
     /**
