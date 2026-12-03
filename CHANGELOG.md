@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.13.1 (2026-12-04)
+
+- **`{message}` passes the page's CSP nonce to the flash message.** The partial got only `$message`, so `{nonce}`
+  in it printed nothing, and with a nonce CSP enforced (`csp_report_only: false`) the browser blocked the built-in
+  partial's `<script>` (the auto-hide timeout) and any inline `<script>` or `<style>` in an app's own
+  `message.latte`. Report-only mode only logged it. The partial now gets `$nonce` too, and the built-in one tags
+  its `<script>` with `{nonce}`.
+- **`referer()` compares the port as well as the host.** It compared the referer's host (no port) with `HTTP_HOST`
+  (with the port), so on a non-default port (a dev server on `:8000`) no referer matched, and a redirect back after
+  a POST went to `/`. Both sides are now split into host and port; a missing port is the scheme's default, hosts
+  compare case-insensitively, and the request's host is `Request::$hostname` (which honours `X-Forwarded-Host`
+  from trusted proxies). A referer on the same host but another port is now a foreign one: `/`, or with
+  `referer(false)` the full URL, which now keeps its port.
+
 ## 2.13.0 (2026-12-01)
 
 - **A desktop app signs in to its hosted service: `Noirapi\Lib\SignIn`** (docs/sign-in.md). Config `sign_in.flow`
