@@ -29,6 +29,7 @@ final class ViewTest extends TestCase
             'app/views/items/show.latte' => '<p>{$name}</p>',
             'app/views/items/script.latte' => '<script {nonce}>go()</script>',
             'app/views/items/flash.latte' => '{if $message}{$message->message}{/if}',
+            'app/views/items/alert.latte' => '<p {nonce}>page</p>{message}',
             'app/layouts/main.latte' => '<main>{include $template}</main>',
         ]);
     }
@@ -95,6 +96,30 @@ final class ViewTest extends TestCase
         $body = self::view('script')->display()->getBody();
 
         self::assertSame('<script nonce="' . SecurityHeaders::nonce() . '">go()</script>', $body);
+    }
+
+    public function testFlashMessageGetsThePageNonce(): void
+    {
+        Config::set('security_headers', ['csp' => 'default']);
+        $_SESSION['message'] = Message::new('Saved');
+
+        $body = self::view('alert')->display()->getBody();
+        $nonce = 'nonce="' . htmlspecialchars(SecurityHeaders::nonce(), ENT_QUOTES) . '"';
+
+        self::assertStringStartsWith('<p ' . $nonce . '>page</p>', $body);
+        self::assertStringContainsString('Saved', $body);
+        self::assertStringContainsString('<script ' . $nonce . '>', $body);
+        self::assertSame(2, substr_count($body, 'nonce="'), 'every nonce in the page is the page\'s nonce');
+    }
+
+    public function testFlashMessageWithoutCspHasNoNonce(): void
+    {
+        $_SESSION['message'] = Message::new('Saved');
+
+        $body = self::view('alert')->display()->getBody();
+
+        self::assertStringContainsString('Saved', $body);
+        self::assertStringNotContainsString('nonce', $body);
     }
 
     public function testMissingTemplatesAndLayouts(): void

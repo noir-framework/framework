@@ -286,7 +286,8 @@ class Macros extends Extension
             fn (PrintContext $context) => $context->format(
                 '
                 $this->createTemplate(%raw, [
-                    \'message\' => $message ?? null
+                    \'message\' => $message ?? null,
+                    \'nonce\' => $nonce ?? null,
                  ], \'include\')->renderToContentType(\'html\');',
                 $file
             )

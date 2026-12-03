@@ -275,7 +275,7 @@ Place once in the layout (or in the view for page-specific positioning):
 {message}
 ```
 
-The partial is `app/layouts/message.latte` (your override) or the built-in one. It receives `$message` (a `Message` object with `message` and `type` properties, or `null`).
+The partial is `app/layouts/message.latte` (your override) or the built-in one. It receives `$message` (a `Message` object with `message` and `type` properties, or `null`) and the page's `$nonce`, so `{nonce}` works in an override too; the built-in partial tags its `<script>` with it.
 
 ### `{nonce}` — CSP Nonce
 
