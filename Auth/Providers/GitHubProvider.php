@@ -100,6 +100,7 @@ class GitHubProvider extends OAuthProvider
         /* GitHub allows users to keep their primary email private.
            If not returned in the user object, fetch the verified primary one. */
         $email = null;
+        $verified = false;
 
         if (! empty($data['email'])) {
             $email = strtolower(trim($data['email']));
@@ -108,6 +109,7 @@ class GitHubProvider extends OAuthProvider
             foreach ($emails as $entry) {
                 if (! empty($entry['primary']) && ! empty($entry['verified'])) {
                     $email = strtolower(trim($entry['email']));
+                    $verified = true;
 
                     break;
                 }
@@ -127,6 +129,7 @@ class GitHubProvider extends OAuthProvider
             email:          $email,
             name:           $data['name'] ?? $data['login'] ?? null,
             avatarUrl:      $data['avatar_url'] ?? null,
+            emailVerified:  $verified,
         );
     }
 }

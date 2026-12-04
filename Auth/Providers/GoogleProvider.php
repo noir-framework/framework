@@ -120,6 +120,20 @@ class GoogleProvider extends OAuthProvider
             email: strtolower(trim($data['email'])),
             name: $data['name'] ?? null,
             avatarUrl: $data['picture'] ?? null,
+            emailVerified: self::emailVerified($data),
         );
+    }
+
+    /**
+     * Whether Google has verified the address: `verified_email` (userinfo v2) or `email_verified` (OpenID
+     * Connect), a boolean or, in older ID tokens, the string "true". False when neither is there.
+     *
+     * @psalm-pure
+     */
+    private static function emailVerified(array $data): bool
+    {
+        $verified = $data['verified_email'] ?? $data['email_verified'] ?? false;
+
+        return $verified === true || $verified === 'true';
     }
 }

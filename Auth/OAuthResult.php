@@ -8,6 +8,9 @@ namespace Noirapi\Auth;
  * OAuth-specific auth result.
  * Extends the generic AuthResult with provider identity and token fields.
  *
+ * $emailVerified is true only when the provider says it has verified the address (Google's verified_email or
+ * email_verified; GitHub's verified primary address). Treat the address as proof of its ownership only then.
+ *
  * @psalm-api
  * @psalm-immutable
  */
@@ -25,6 +28,7 @@ class OAuthResult extends AuthResult
         ?string $email = null,
         ?string $name = null,
         ?string $avatarUrl = null,
+        public bool $emailVerified = false,
     ) {
         parent::__construct(
             method: AuthMethod::OAuth,
@@ -50,6 +54,7 @@ class OAuthResult extends AuthResult
             $this->email,
             $this->name,
             $this->avatarUrl,
+            $this->emailVerified,
         );
     }
 }

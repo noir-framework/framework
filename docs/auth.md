@@ -138,8 +138,14 @@ return $this->forward($auth->get('github')->getRedirectUrl());
 
 // GET /auth/oauth/{provider}/callback
 ['result' => $result, 'action' => $action] = $auth->get('github')->handleCallback($this->request->get);
-// $result: OAuthResult with provider, providerUserId, email, name, avatarUrl, accessToken, refreshToken, tokenExpiresAt
+// $result: OAuthResult with provider, providerUserId, email, emailVerified, name, avatarUrl, accessToken, refreshToken,
+//          tokenExpiresAt
 ```
+
+`emailVerified` is true only when the provider says it has verified the address: Google's `verified_email` or
+`email_verified`, GitHub's verified primary address (when the profile hides the email and it is read from the
+account's addresses). Before treating the address as proof that the user owns it (linking to an existing account
+with that email, skipping your own confirmation mail), check `emailVerified`.
 
 The `state` parameter is generated per redirect, kept in the session and checked on the callback.
 `$action` is what you passed to `getRedirectUrl()` (`login`, or e.g. `connect` to link an
