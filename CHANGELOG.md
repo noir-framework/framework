@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.14.0 (2026-12-04)
+
+- **`OAuthResult::$emailVerified`: whether the provider has verified the address.** Google's userinfo answers with
+  `verified_email` (`email_verified` in OpenID Connect), but `GoogleProvider` dropped it, so an app had to take
+  every Google address as proven. The result now carries `emailVerified`: from Google, either field name (a
+  boolean, or the string `"true"` of older ID tokens), false when absent; from GitHub, true when the address is the
+  verified primary one read from the account's addresses, false for the profile's public email, which carries no
+  flag. It defaults to false for other providers and survives `withTokens()`. Check it before treating the address
+  as proof that the user owns it (docs/auth.md).
+
 ## 2.13.1 (2026-12-04)
 
 - **`{message}` passes the page's CSP nonce to the flash message.** The partial got only `$message`, so `{nonce}`
