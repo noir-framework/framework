@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15.0 (2026-12-16)
 
 - **The Tracy panels' logs no longer grow without end.** Every query (`exec()`, `query()`, prepared statements) and
   every `Helpers\Curl` request was kept in memory for the PDO and Curl panels, in every mode and with no limit,
