@@ -12,7 +12,7 @@ namespace Noirapi\Lib\PDO;
 interface LoggedPdo
 {
     /**
-     * @psalm-external-mutation-free
+     * @psalm-impure
      */
     public function addLog(string $statement, float $time): void;
 

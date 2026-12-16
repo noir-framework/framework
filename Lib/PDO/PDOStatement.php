@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Noirapi\Lib\PDO;
 
 use Noirapi\Lib\Db\MariaDb\DecimalRows;
+use Noirapi\Lib\Tracy\DebugLog;
 use Override;
 use PDOStatement as NativePdoStatement;
 use RuntimeException;
@@ -91,10 +92,13 @@ class PDOStatement extends NativePdoStatement
         $start = microtime(true);
         $result = parent::execute($params);
 
-        $this->pdo->addLog(
-            $this->produceStatementWithBindingsInForLogging($this->bindings, $this->queryString),
-            microtime(true) - $start
-        );
+        // the statement with its bindings is built only when someone will read it
+        if (DebugLog::$enabled) {
+            $this->pdo->addLog(
+                $this->produceStatementWithBindingsInForLogging($this->bindings, $this->queryString),
+                microtime(true) - $start
+            );
+        }
 
         return $result;
     }

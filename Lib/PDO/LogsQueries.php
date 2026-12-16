@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Noirapi\Lib\PDO;
 
+use Noirapi\Lib\Tracy\DebugLog;
 use Override;
 
 /**
  * Query logging for the Tracy PDO panel, shared by the generic connection (PDO) and the driver
- * subclasses (Mysql, Sqlite). PDO::connect() does not run a userland constructor, so whoever creates the
+ * subclasses (Mysql, Sqlite). Only while DebugLog is enabled (Tracy's development mode), and at most
+ * DebugLog::$limit queries (up to twice that between cuts), the newest. PDO::connect() does not run a userland constructor, so whoever creates the
  * connection calls initLogging() (Connector::open() and PDO::__construct() do).
  *
  * @psalm-require-extends \PDO
@@ -78,20 +80,29 @@ trait LogsQueries
     }
 
     /**
-     * Add query to logged queries.
+     * Add query to logged queries (DebugLog: only while enabled, and the newest DebugLog::$limit).
      *
      * @param string $statement
      * @param float $time Elapsed seconds with microseconds
      *
-     * @psalm-external-mutation-free
+     * @psalm-impure
      */
     public function addLog(string $statement, float $time): void
     {
-
-        $this->log[] = [
+        DebugLog::append($this->log, [
             'statement' => $statement,
             'time'      => $time * 1000.00, // Convert to milliseconds
-        ];
+        ]);
+    }
+
+    /**
+     * Forgets the logged queries.
+     *
+     * @psalm-external-mutation-free
+     */
+    public function clearLog(): void
+    {
+        $this->log = [];
     }
 
     /**

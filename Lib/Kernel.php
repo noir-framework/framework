@@ -9,6 +9,7 @@ use Noirapi\Helpers\TracyFileSession;
 use Noirapi\Lib\Http\Headers;
 use Noirapi\Lib\Http\TrustedProxies;
 use Noirapi\Lib\Session\SessionHandlerFactory;
+use Noirapi\Lib\Tracy\DebugLog;
 use Noirapi\Lib\Tracy\ShellLogger;
 use RuntimeException;
 use Throwable;
@@ -259,6 +260,9 @@ final class Kernel
 
         $isDev = Config::isDev($clientIp);
         $captureDir = $isDev ? self::errorCaptureDir() : null;
+
+        // the PDO and Curl panels show only in development mode: without it, nobody would read their logs
+        DebugLog::$enabled = $isDev && $captureDir === null;
 
         if ($captureDir !== null) {
             // `noirapi crawl`: log every notice, warning, deprecation and exception to $captureDir

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **The Tracy panels' logs no longer grow without end.** Every query (`exec()`, `query()`, prepared statements) and
+  every `Helpers\Curl` request was kept in memory for the PDO and Curl panels, in every mode and with no limit,
+  though the panels show only in development mode at the end of a request. A request did not notice; a process that
+  runs for days did: a CLI daemon polling the database twice a second held about 700 bytes per query and reached
+  2 GB in 16 days. `Noirapi\Lib\Tracy\DebugLog` now decides: `Kernel::boot()` sets `DebugLog::$enabled` to Tracy's
+  development mode, so in production and in error-capture mode nothing is logged (and a prepared statement no
+  longer builds its logged SQL), and while enabled a log keeps the newest `DebugLog::$limit` entries (1000; cut
+  back once it reaches twice that). `clearLog()` forgets a connection's queries. `LoggedPdo::addLog()` is now
+  `@psalm-impure`.
+
 ## 2.14.0 (2026-12-04)
 
 - **`OAuthResult::$emailVerified`: whether the provider has verified the address.** Google's userinfo answers with
