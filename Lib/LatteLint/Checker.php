@@ -6,7 +6,10 @@ namespace Noirapi\Lib\LatteLint;
 
 use Latte\SecurityViolationException;
 use Noirapi\Lib\Controller;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
+use function array_diff;
 use function array_fill_keys;
 use function array_keys;
 use function array_merge;
@@ -16,10 +19,11 @@ use function basename;
 use function dirname;
 use function file_get_contents;
 use function implode;
-use function glob;
 use function strlen;
 use function preg_match;
 use function preg_match_all;
+use function realpath;
+use function sort;
 use function str_starts_with;
 use function substr;
 use function ucfirst;
@@ -104,7 +108,7 @@ class Checker
         foreach ($files as $file) {
             $baseName = basename($file, '.latte');
             $isPartial = str_starts_with($baseName, '_');
-            $parentVars = $parentVarMap[$file] ?? [];
+            $parentVars = $parentVarMap[realpath($file)] ?? [];
 
             // Template syntax + varType completeness check
             $checker = $this->checkerFor($file, $isPartial);
@@ -191,18 +195,14 @@ class Checker
                 continue;
             }
 
-            // Find {include '_name'}, {include "_name"}, or bare {include _name.latte}
-            // (all with optional trailing ', key: $val, ...' args)
-            preg_match_all("/\{include\s+'([^']+)'/", $source, $matches, PREG_SET_ORDER);
-            preg_match_all('/\{include\s+"([^"]+)"/', $source, $dquoteIncludes, PREG_SET_ORDER);
-            preg_match_all('/\{include\s+([A-Za-z0-9_.\/-]+)/', $source, $bareIncludes, PREG_SET_ORDER);
-            $includes = array_merge($matches, $dquoteIncludes, $bareIncludes);
-
-            // Also find renderTemplate('_name', [...]) calls
-            preg_match_all("/renderTemplate\s*\(\s*'([^']+)'/", $source, $squoteRenders, PREG_SET_ORDER);
-            preg_match_all('/renderTemplate\s*\(\s*"([^"]+)"/', $source, $dquoteRenders, PREG_SET_ORDER);
-            /** @noinspection SlowArrayOperationsInLoopInspection */
-            $includes = array_merge($includes, $squoteRenders, $dquoteRenders);
+            // {include '_name'}, {include "_name"}, {include _name.latte}, each with an optional `file` before it, and
+            // renderTemplate('_name', [...]); the rest of the tag has the named arguments
+            preg_match_all(
+                '/(?:\{include\s+(?:file\s+)?|renderTemplate\s*\(\s*)(?|\'([^\']+)\'|"([^"]+)"|([\w.\/-]+))([^}]*)/',
+                $source,
+                $includes,
+                PREG_SET_ORDER,
+            );
 
             // Get the {varType} declared vars of this parent template
             $parentDeclared = array_keys($this->templateChecker->extractVarTypeDeclarations($source));
@@ -217,14 +217,26 @@ class Checker
                 if (! isset($map[$includedFile])) {
                     $map[$includedFile] = [];
                 }
-                // Parent forwards all its own declared vars to the partial
+                // Parent forwards all its own declared vars to the partial, and passes the named ones
                 $map[$includedFile] = array_values(array_unique(
-                    array_merge($map[$includedFile], $parentDeclared)
+                    array_merge($map[$includedFile], $parentDeclared, $this->argumentNames($inc[2]))
                 ));
             }
         }
 
         return $map;
+    }
+
+    /**
+     * The names in `, item: $x, 'other' => $y`.
+     *
+     * @return list<string>
+     */
+    private function argumentNames(string $arguments): array
+    {
+        preg_match_all('/(?|[\s,]([A-Za-z_]\w*)\s*:(?!:)|[\'"](\w+)[\'"]\s*=>)/', $arguments, $names);
+
+        return $names[1];
     }
 
     /**
@@ -242,7 +254,10 @@ class Checker
             $this->layoutsDir . '/' . $includedName . '.latte',
         ];
 
-        return array_find($candidates, fn ($path) => is_file($path));
+        $file = array_find($candidates, fn ($path) => is_file($path));
+
+        // without the .. of '../shared/_row', so the template is found by its path
+        return $file === null ? null : (realpath($file) ?: $file);
     }
 
     /**
@@ -287,42 +302,57 @@ class Checker
         $templateVars = array_keys($this->templateChecker->extractVarTypeDeclarations($source));
 
         // Variables the controller passes, but the template never declares with {varType}
-        foreach ($controllerVars as $var) {
-            if (! in_array($var, $templateVars, true)) {
-                $result->warning($file, 0, "Controller passes '\$$var' but template has no {varType} for it");
-            }
+        foreach (array_diff($controllerVars, $templateVars, [ControllerAnalyzer::MORE]) as $var) {
+            $result->warning($file, 0, "Controller passes '\$$var' but template has no {varType} for it");
         }
 
-        // Variables the template declares with {varType} but the controller never passes
-        // (exclude system vars always injected by View, plus vars injected by base controllers)
-        foreach ($templateVars as $templateVar) {
-            if (in_array($templateVar, $this->globalVars, true)) {
-                continue;
-            }
-            /**
-             * @psalm-suppress RedundantCondition Psalm infers $this->globalVars and
-             * $controllerVars too narrowly from other call sites in this class to see
-             * that a var absent from one can still be present in the other; both are
-             * genuinely independent runtime-derived lists.
-             */
-            if (! in_array($templateVar, $controllerVars, true)) {
-                $result->warning($file, 0, "Template declares {varType} for '\$$templateVar' but controller does not pass it");
-            }
+        foreach ($this->neverPassed($controllerName, $templateVars, $controllerVars) as $var) {
+            $result->warning($file, 0, "Template declares {varType} for '\$$var' but controller does not pass it");
         }
 
         return $result;
     }
 
-    /** @return string[] */
+    /**
+     * Variables the template declares with {varType} but the controller never passes, without the system vars always
+     * injected by View and those injected by base controllers or the controller's own addParam(). None when the
+     * controller passes more than its source shows.
+     *
+     * @param array<array-key, string> $templateVars
+     * @param array<array-key, string> $controllerVars
+     * @return array<array-key, string>
+     */
+    private function neverPassed(string $controllerName, array $templateVars, array $controllerVars): array
+    {
+        if (in_array(ControllerAnalyzer::MORE, $controllerVars, true)) {
+            return [];
+        }
+        $fqcn = $this->controllerAnalyzer->getFqcn($controllerName);
+        $added = $fqcn === null ? [] : $this->baseVarAnalyzer->ownVars($fqcn);
+
+        return array_diff($templateVars, $controllerVars, $this->globalVars, $added);
+    }
+
+    /**
+     * Every template under $dir, at any depth.
+     *
+     * @return list<string>
+     */
     private function findTemplates(string $dir): array
     {
         if (! is_dir($dir)) {
             return [];
         }
-        $files = glob($dir . '/**/*.latte') ?: [];
-        // Also include files directly in the dir (layouts live flat)
-        $files = array_merge(glob($dir . '/*.latte') ?: [], $files);
 
-        return array_values(array_unique($files));
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS));
+        foreach ($iterator as $item) {
+            if ($item->isFile() && $item->getExtension() === 'latte') {
+                $files[] = $item->getPathname();
+            }
+        }
+        sort($files);
+
+        return $files;
     }
 }

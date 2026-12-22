@@ -40,6 +40,9 @@ class TemplateChecker
         'iterator',  // Latte {foreach} iterator object
     ];
 
+    /** {varType Some\Type[] $name}, also a type with spaces or braces: array<string, int>, array{id: int} */
+    private const string VAR_TYPE = '/\{varType\s+([^$]+?)\s+\$(\w+)\s*}/';
+
     private Engine $engine;
     private VarUsageCollector $collector;
 
@@ -205,7 +208,11 @@ class TemplateChecker
         $declaredLines = $this->extractVarTypeLines($source);
         $implicitlyUsed = $this->extractImplicitTagVarUsage($source);
         foreach (array_keys($declaredVars) as $name) {
-            if (isset($this->collector->usedVars[$name]) || isset($implicitlyUsed[$name])) {
+            // declared for a loop or a {var} counts as used
+            if (
+                isset($this->collector->usedVars[$name]) || isset($this->collector->localVars[$name])
+                || isset($implicitlyUsed[$name])
+            ) {
                 continue;
             }
             $line = $declaredLines[$name] ?? 0;
@@ -226,8 +233,7 @@ class TemplateChecker
     public function extractVarTypeDeclarations(string $source): array
     {
         $vars = [];
-        // Matches: {varType SomeType\With\Namespace[] $varName}
-        preg_match_all('/\{varType\s+([^\s{}]+)\s+\$(\w+)\s*}/', $source, $matches, PREG_SET_ORDER);
+        preg_match_all(self::VAR_TYPE, $source, $matches, PREG_SET_ORDER);
         foreach ($matches as $m) {
             $vars[$m[2]] = $m[1];
         }
@@ -248,7 +254,7 @@ class TemplateChecker
     private function extractVarTypeLines(string $source): array
     {
         $lines = [];
-        preg_match_all('/\{varType\s+([^\s{}]+)\s+\$(\w+)\s*}/', $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all(self::VAR_TYPE, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         foreach ($matches as $m) {
             $name = $m[2][0];
             $offset = $m[0][1];

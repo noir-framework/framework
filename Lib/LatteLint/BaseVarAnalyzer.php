@@ -69,6 +69,20 @@ class BaseVarAnalyzer
         return array_values(array_unique($vars));
     }
 
+    /**
+     * The variables the controller itself adds that way, in any of its methods.
+     *
+     * @return string[]
+     */
+    public function ownVars(string $controllerFqcn): array
+    {
+        if (! class_exists($controllerFqcn)) {
+            return [];
+        }
+
+        return $this->analyzeClass($controllerFqcn, new ReflectionClass($controllerFqcn)->getFileName() ?: null);
+    }
+
     /** @return string[] */
     private function analyzeClass(string $className, ?string $file): array
     {

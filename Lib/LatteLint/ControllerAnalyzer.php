@@ -46,6 +46,9 @@ class ControllerAnalyzer
     /** @var array<string, array<string, list<string>>>  controllerShortName => [templateName => public method names that render it] */
     private array $templateMethods = [];
 
+    /** among a template's variables: it gets others too, which the source does not tell (display($data)) */
+    public const string MORE = '*';
+
     private Parser $parser;
     private NodeFinder $finder;
 
@@ -58,7 +61,7 @@ class ControllerAnalyzer
     /**
      * Analyzes all controller files in the given directory and its immediate
      * subdirectories (controllers live one level deep, e.g. controllers/web/*.php,
-     * controllers/v1/*.php - mirrors Checker::findTemplates()'s one-level glob).
+     * controllers/v1/*.php).
      *
      * @return array<string, array<string, string[]>>  [controllerName => [templateName => varNames[]]]
      */
@@ -195,6 +198,7 @@ class ControllerAnalyzer
     {
         $calls = [];
         $lastSetTemplate = null;
+        $isElsewhere = false;
 
         foreach ($method->getStmts() ?? [] as $stmt) {
             /** @var MethodCall[] $setTemplateCalls */
@@ -204,10 +208,8 @@ class ControllerAnalyzer
                     && $node->name->toString() === 'setTemplate';
             });
             foreach ($setTemplateCalls as $stCall) {
-                $name = $this->literalStringArg($stCall);
-                if ($name !== null) {
-                    $lastSetTemplate = $name;
-                }
+                $lastSetTemplate = $this->literalStringArg($stCall);
+                $isElsewhere = $lastSetTemplate === null || isset($stCall->args[1]);
             }
 
             /** @var MethodCall[] $displayCalls */
@@ -216,7 +218,8 @@ class ControllerAnalyzer
                     && $node->name instanceof Node\Identifier
                     && $node->name->toString() === 'display';
             });
-            foreach ($displayCalls as $call) {
+            // another controller's template, or one only known at runtime: nothing to compare with
+            foreach ($isElsewhere ? [] : $displayCalls as $call) {
                 $calls[] = [$lastSetTemplate, $this->extractArrayKeys($call)];
             }
         }
@@ -239,7 +242,7 @@ class ControllerAnalyzer
     }
 
     /**
-     * Extracts string keys from the array argument of display([...]).
+     * Extracts string keys from the array argument of display([...]), with MORE when that is not all of it.
      *
      * @return string[]
      *
@@ -253,14 +256,12 @@ class ControllerAnalyzer
 
         $arg = $call->args[0];
         if (! ($arg instanceof Node\Arg) || ! ($arg->value instanceof Array_)) {
-            return [];
+            return [self::MORE];
         }
 
         $keys = [];
         foreach ($arg->value->items as $item) {
-            if ($item->key instanceof String_) {
-                $keys[] = $item->key->value;
-            }
+            $keys[] = $item->key instanceof String_ ? $item->key->value : self::MORE;
         }
 
         return $keys;

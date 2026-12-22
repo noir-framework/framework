@@ -26,7 +26,7 @@ use function str_starts_with;
  * Used to detect variables used in templates without a matching {varType} declaration.
  *
  * Declared locally for the whole template: {var}, {foreach}, {for}, {capture} and {parameters}
- * variables. The parameters of a closure, an arrow function or a {define} are scoped to their own
+ * variables, and those assigned to in an expression. The parameters of a closure, an arrow function or a {define} are scoped to their own
  * body, see BlockScopes.
  */
 class VarUsageCollector extends Extension
@@ -86,6 +86,7 @@ class VarUsageCollector extends Extension
             $node instanceof ParametersNode => $this->enterParameters($node),
             $node instanceof ForNode => $this->enterFor($node),
             $node instanceof CaptureNode => $this->enterCapture($node),
+            $node instanceof AssignNode => $this->declareTarget($node->var, $node->position->line ?? 0),
             $node instanceof VariableNode => $this->enterVariable($node),
             default => null,
         };
@@ -100,8 +101,16 @@ class VarUsageCollector extends Extension
         if ($node->key instanceof VariableNode && is_string($node->key->name)) {
             $this->declareLocal($node->key->name, $node->position->line ?? 0);
         }
-        if ($node->value instanceof VariableNode && is_string($node->value->name)) {
-            $this->declareLocal($node->value->name, $node->position->line ?? 0);
+        $this->declareTarget($node->value, $node->position->line ?? 0);
+    }
+
+    /**
+     * @psalm-external-mutation-free
+     */
+    private function declareTarget(Node $target, int $line): void
+    {
+        foreach (AssignTarget::names($target) as $name) {
+            $this->declareLocal($name, $line);
         }
     }
 

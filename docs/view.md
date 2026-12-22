@@ -265,7 +265,7 @@ $this->view()->latte->addFilter('shout', static fn (string $text): string => str
 For an app that is [prebuilt](prebuilt.md), register functions and extensions in `App\Lib\LatteSetup` instead,
 so the build compiles the templates with them.
 
-Layouts and partials are rendered by many controllers, so for them any of the above counts. Only a literal name is seen (`addFunction($name, ...)` is not). Nothing loads `App\Lib\Functions` at runtime: a function listed there must also be registered with `addFunction()`.
+Layouts, partials and templates deeper than `app/views/<controller>/` are not tied to one controller, so for them any of the above counts. Only a literal name is seen (`addFunction($name, ...)` is not). Nothing loads `App\Lib\Functions` at runtime: a function listed there must also be registered with `addFunction()`.
 
 ---
 
