@@ -172,12 +172,17 @@ class Port implements Schema
     }
 
     /**
-     * An int, or a string of digits with an optional minus sign.
+     * An int, or a string of digits with an optional minus sign that fits in one.
      *
      * @psalm-pure
      */
     private static function isWholeNumber(mixed $value): bool
     {
-        return is_int($value) || (is_string($value) && preg_match('/^\s*-?\d+\s*$/', $value) === 1);
+        if (! is_string($value) || preg_match('/^\s*-?\d+\s*$/', $value) !== 1) {
+            return is_int($value);
+        }
+
+        // (int) turns a longer number into PHP_INT_MAX
+        return ltrim(trim($value), '-0') === ltrim((string) (int) $value, '-0');
     }
 }

@@ -46,6 +46,7 @@ final class SchemaFormatsTest extends TestCase
         yield 'ip from long' => [new Ip()->fromLong(), '167772161', '10.0.0.1'];
         yield 'ip to bin' => [new Ip()->toBin(), '10.0.0.1', "\x0a\x00\x00\x01"];
         yield 'url' => [new Url(), 'https://example.com/a?b=1', 'https://example.com/a?b=1'];
+        yield 'ip from long int' => [new Ip()->fromLong(), 167772161, '10.0.0.1'];
         yield 'url nullable' => [new Url()->nullable(), '', null];
         yield 'json nullable' => [new Json()->nullable(), '', null];
     }
@@ -69,6 +70,15 @@ final class SchemaFormatsTest extends TestCase
         yield 'url empty' => [new Url(), ''];
         yield 'json invalid' => [new Json(), '{nope'];
         yield 'json empty' => [new Json(), ''];
+        // a form can send field[]=… for any field
+        yield 'ip array' => [new Ip(), ['10.0.0.1']];
+        yield 'ip long array' => [new Ip()->fromLong(), ['1']];
+        yield 'ip bin array' => [new Ip()->fromBin(), ['1']];
+        yield 'url array' => [new Url(), ['https://example.com']];
+        yield 'url nullable array' => [new Url()->nullable(), ['https://example.com']];
+        yield 'json array' => [new Json(), ['{}']];
+        yield 'date array' => [new Date(), ['2024-01-01']];
+        yield 'date empty array' => [new Date(), []];
     }
 
     #[DataProvider('invalid')]

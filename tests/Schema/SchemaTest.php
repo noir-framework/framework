@@ -45,6 +45,10 @@ final class SchemaTest extends TestCase
         yield 'numeric negative' => [new Numeric(), '-5', -5];
         yield 'numeric int' => [new Numeric()->min(1)->max(10), 10, 10];
         yield 'numeric nullable' => [new Numeric()->nullable(), '', null];
+        yield 'numeric padded' => [new Numeric(), ' 007 ', 7];
+        yield 'numeric minus zero' => [new Numeric(), '-0', 0];
+        yield 'numeric largest' => [new Numeric(), (string) PHP_INT_MAX, PHP_INT_MAX];
+        yield 'numeric smallest' => [new Numeric(), (string) PHP_INT_MIN, PHP_INT_MIN];
         yield 'port' => [new Port()->min(1)->max(65535), '8080', 8080];
         yield 'cidr v4' => [new Cidr(false), '10.0.0.0/8', '10.0.0.0/8'];
         yield 'cidr v6' => [new Cidr(false), ' 2001:db8::/32 ', '2001:db8::/32'];
@@ -75,6 +79,8 @@ final class SchemaTest extends TestCase
         yield 'numeric above max' => [new Numeric()->max(5), '6'];
         yield 'numeric required' => [new Numeric()->required(), ''];
         yield 'port letters' => [new Port(), '80abc'];
+        yield 'numeric too long' => [new Numeric(), '99999999999999999999'];
+        yield 'port too long' => [new Port(), '-99999999999999999999'];
         yield 'port range' => [new Port()->min(1)->max(65535), '70000'];
         yield 'cidr no prefix' => [new Cidr(false), '10.0.0.1'];
         yield 'cidr prefix too long' => [new Cidr(false), '10.0.0.0/33'];

@@ -66,7 +66,7 @@ class Json implements Schema
             return null;
         }
 
-        if (! $this->nullable && empty($value)) {
+        if (empty($value) || ! is_string($value)) {
             /** @noinspection UnusedFunctionResultInspection */
             $context->addError('The option %path% requires valid json', Message::PatternMismatch);
 

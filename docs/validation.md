@@ -52,7 +52,7 @@ With CSRF protection on, the `_csrf` field has already been removed from `$reque
 | `Expect2::dateTime($format = 'Y-m-d H:i:s')` | a date-time in `$format` | `\DateTime` | `required()`, `nullable()`, `default()`, `format($output)` (return a string), `setDate()`, `setTime()` |
 | `Expect2::date($format = 'Y-m-d')` | a date | `\DateTime` at midnight | as above |
 | `Expect2::time($format = 'H:i')` | a time | `\DateTime` | as above |
-| `Expect2::Recaptcha()` | a reCAPTCHA response token | `true` | `secret($key)`, `ip($clientIp)`, `required()`, `nullable()`; verifies with Google |
+| `Expect2::Recaptcha()` | a reCAPTCHA response token | `true` | `secret($key)`, `ip($clientIp)`, `required()`, `nullable()`; verifies with Google, and fails when Google refuses the token or does not answer |
 | `Expect2::custom($schema)` | any `Nette\Schema\Schema`, a class name, or a callable returning one | | |
 
 Dates are parsed strictly: `2023-02-29` or `25:00` fail rather than roll over.

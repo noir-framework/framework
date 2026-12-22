@@ -155,7 +155,7 @@ class DateTime implements Schema
         $normalized = $this->applyFixedTime($normalized);
 
         if (empty($normalized)) {
-            $context->addError("The option %path% expects $this->name to match pattern '$this->format', '$value' given.", Message::PatternMismatch); //phpcs:ignore
+            $context->addError("The option %path% expects $this->name to match pattern '$this->format', '" . self::shown($value) . "' given.", Message::PatternMismatch); //phpcs:ignore
 
             return null;
         }
@@ -165,6 +165,16 @@ class DateTime implements Schema
         }
 
         return $normalized;
+    }
+
+    /**
+     * A value for an error message: a form can send an array too.
+     *
+     * @psalm-pure
+     */
+    private static function shown(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : get_debug_type($value);
     }
 
     /**
@@ -184,7 +194,7 @@ class DateTime implements Schema
 
         if (! is_string($value) && empty($value)) {
             $type = gettype($value);
-            $context->addError("The option %path% expects $this->name($this->format), $type($value) given.", Message::PatternMismatch); //phpcs:ignore
+            $context->addError("The option %path% expects $this->name($this->format), $type(" . self::shown($value) . ") given.", Message::PatternMismatch); //phpcs:ignore
 
             return true;
         }

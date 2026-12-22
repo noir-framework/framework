@@ -113,7 +113,7 @@ class Recaptcha implements Schema
             return false;
         }
 
-        if (! $this->verify($value, $this->secret)) {
+        if (! is_string($value) || ! $this->verify($value, $this->secret)) {
             /** @noinspection UnusedFunctionResultInspection */
             $context->addError('Captcha verification failed', Message::PatternMismatch);
 
@@ -190,23 +190,37 @@ class Recaptcha implements Schema
             $post['remoteip'] = $this->address;
         }
 
-        $opts = [
-            'http' => [
-                    'method'  => 'POST',
-                    'header'  => 'Content-type: application/x-www-form-urlencoded',
-                    'content' => http_build_query($post),
-                ],
-        ];
-
-        $context = stream_context_create($opts);
-        $result = file_get_contents('https://www.google.com/recaptcha/api/siteverify', false, $context);
+        $result = $this->ask($post);
+        if ($result === false) {
+            return false;
+        }
 
         try {
-            $res = json_decode($result, false, 512, JSON_THROW_ON_ERROR);
-
-            return isset($res->success);
+            $res = json_decode($result, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return false;
         }
+
+        // the answer to a refused token has "success" too: it is false there
+        return is_array($res) && ($res['success'] ?? null) === true;
+    }
+
+    /**
+     * Google's answer to a verification request, false when there is none.
+     *
+     * @param array<string, string> $post
+     */
+    protected function ask(array $post): string|false
+    {
+        $context = stream_context_create([
+            'http' => [
+                'method'  => 'POST',
+                'header'  => 'Content-type: application/x-www-form-urlencoded',
+                'content' => http_build_query($post),
+                'timeout' => 10,
+            ],
+        ]);
+
+        return file_get_contents('https://www.google.com/recaptcha/api/siteverify', false, $context);
     }
 }

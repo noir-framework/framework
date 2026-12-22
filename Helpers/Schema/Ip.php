@@ -162,7 +162,7 @@ class Ip implements Schema
     private function resolveFrom(mixed $value, Context $context): ?string
     {
         $from = match ($this->from) {
-            'string' => $value,
+            'string' => is_string($value) ? $value : null,
             'long' => $this->resolveFromLong($value, $context),
             'bin' => $this->resolveFromBin($value, $context),
             default => null,
@@ -185,7 +185,8 @@ class Ip implements Schema
      */
     private function resolveFromLong(mixed $value, Context $context): ?string
     {
-        if (! ctype_digit($value)) {
+        $value = is_int($value) ? (string) $value : $value;
+        if (! is_string($value) || ! ctype_digit($value)) {
             /** @noinspection UnusedFunctionResultInspection */
             $context->addError('The option %path% is not valid integer.', Message::TypeMismatch);
 
@@ -211,7 +212,7 @@ class Ip implements Schema
      */
     private function resolveFromBin(mixed $value, Context $context): ?string
     {
-        $from = inet_ntop($value);
+        $from = is_string($value) ? inet_ntop($value) : false;
         if ($from === false || $value !== inet_pton($from)) {
             /** @noinspection UnusedFunctionResultInspection */
             $context->addError('The option %path% is not valid (binary) ip address.', Message::TypeMismatch);
