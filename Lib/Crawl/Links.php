@@ -6,14 +6,20 @@ namespace Noirapi\Lib\Crawl;
 
 use DOMDocument;
 
+use function array_pop;
 use function array_values;
+use function end;
+use function explode;
+use function implode;
 use function in_array;
 use function libxml_clear_errors;
 use function libxml_use_internal_errors;
+use function ltrim;
 use function parse_url;
 use function pathinfo;
 use function preg_match;
 use function rtrim;
+use function str_contains;
 use function str_starts_with;
 use function strrpos;
 use function strtolower;
@@ -86,7 +92,7 @@ final class Links
             return null;
         }
 
-        $path = $parts['path'] ?? '/';
+        $path = self::withoutDots($parts['path'] ?? '/');
 
         if (in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::SKIPPED_EXTENSIONS, true)) {
             return null;
@@ -121,7 +127,39 @@ final class Links
 
         $path = parse_url($pageUrl, PHP_URL_PATH) ?? '/';
 
+        // only a query: the same page (a pager's ?page=2)
+        if (str_starts_with($href, '?')) {
+            return $origin . $path . $href;
+        }
+
         return $origin . rtrim(substr($path, 0, (int) strrpos($path, '/') + 1), '/') . '/' . $href;
+    }
+
+    /**
+     * `/a/b/../c` as a browser asks for it: `/a/c`.
+     *
+     * @psalm-pure
+     */
+    private static function withoutDots(string $path): string
+    {
+        if (! str_contains($path, '/.')) {
+            return $path;
+        }
+
+        $kept = [];
+        $segments = explode('/', ltrim($path, '/'));
+
+        foreach ($segments as $segment) {
+            if ($segment === '..') {
+                array_pop($kept);
+            } elseif ($segment !== '.') {
+                $kept[] = $segment;
+            }
+        }
+
+        $isFolder = in_array(end($segments), ['.', '..'], true) && $kept !== [];
+
+        return '/' . implode('/', $kept) . ($isFolder ? '/' : '');
     }
 
     /**

@@ -91,6 +91,10 @@ final class CrawlTest extends TestCase
         self::assertSame(self::BASE . '/about?x=1', Links::resolve('/about?x=1#top', $page, self::BASE));
         self::assertSame(self::BASE . '/shop/item', Links::resolve('item', $page, self::BASE));
         self::assertSame(self::BASE . '/x', Links::resolve('http://localhost:8000/x', $page, self::BASE));
+        self::assertSame(self::BASE . '/shop/list?page=2', Links::resolve('?page=2', self::BASE . '/shop/list', self::BASE));
+        self::assertSame(self::BASE . '/a/x', Links::resolve('../x', self::BASE . '/a/b/c', self::BASE));
+        self::assertSame(self::BASE . '/a/', Links::resolve('..', self::BASE . '/a/b/c', self::BASE));
+        self::assertSame(self::BASE . '/x', Links::resolve('/../../x', $page, self::BASE));
         self::assertNull(Links::resolve('https://example.com/', $page, self::BASE));
         self::assertNull(Links::resolve('mailto:a@b.c', $page, self::BASE));
         self::assertNull(Links::resolve('#section', $page, self::BASE));
