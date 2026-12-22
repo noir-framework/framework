@@ -1,3 +1,21 @@
+# Upgrading to noirapi/framework 2.16
+
+No code changes are needed.
+
+- **OAuth and MCP servers:** a refresh token that was already replaced now ends its connection when it is used again more
+  than 30 s after the refresh. Connected apps stay connected, and no column is new. Expired connections are now deleted when
+  a new one is made; on MySQL/MariaDB add the index for that (use your prefix):
+
+  ```sql
+  ALTER TABLE `oauth_grants` ADD KEY IF NOT EXISTS `refresh_expires` (`refresh_expires`);
+  ```
+
+  After a downgrade to 2.15, apps that refreshed under 2.16 have to be connected again.
+- **A project's own `Store`** keeps working. Implement `EndsReused` too, so that it ends such connections.
+- **TOTP:** `verify()` and `verifyThrottled()` still accept a code again within its window. To accept each code once, use
+  `verifyOnce()` and a column for the last step (docs/auth.md).
+- **Tracy panels** show HTML in values as text. An app that put markup into a `GenericPanel` sees the tags.
+
 # Upgrading to noirapi/framework 2.15.1
 
 Most apps need no code changes, but these fixes change what some of them see. Check:

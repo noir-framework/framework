@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.16.0 (2026-12-22)
+
+- **A reused refresh token ends its connection.** When a refresh token that was already replaced came back, it was
+  refused, and whoever held the current one went on: a thief who refreshed first kept the access. The connection now
+  ends for both, as OAuth 2.1 asks. Within 30 s of the refresh the old token is only refused, because an app may refresh
+  twice at once. Refresh tokens now start the same for the life of a connection and so do their stored hashes
+  (`RefreshToken`), so any older token is recognised without a new column, and tokens from before keep working. A
+  project's own `Store` can implement `EndsReused`.
+- **Expired connections are deleted** when a new one is made. They went only when their account opened its list. New
+  index `refresh_expires` on `oauth_grants` (UPGRADE.md).
+- **`TotpProvider::verifyOnce()` accepts each code once.** It answers the code's time step for the app to store, and refuses
+  codes of that step or older. `verify()` and `verifyThrottled()` are unchanged.
+- **The Tracy panels escape what they show.** Queries, cURL requests and answers, session values, and the URL panel's
+  referer were printed as HTML, so data from outside could run a script in a developer's browser.
+
 ## 2.15.1 (2026-12-22)
 
 Fixes from a review of the framework. Some change what an app sees: read UPGRADE.md first.
