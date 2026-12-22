@@ -13,7 +13,7 @@ Consequences:
 - Never hard-code paths. App paths come from `Config::getRoot()` and its helpers (`getTemp()`, `getViews()`, …), framework files from `Config::getFrameworkDir()`. Root resolution order: explicit `Config::setRoot()` (done by the Kernel) → `NOIRAPI_ROOT` env → submodule parent containing `app/` → root of the Composer install that contains `noirapi/framework` (not `InstalledVersions::getRootPackage()`, which can be Rector's bundled vendor).
 - The framework calls into app classes that may not exist, always behind `class_exists` guards: `App\Route` (required: `process($method, $uri)` returning a FastRoute dispatch result), `App\Models\<ControllerName>`, `App\Lib\Config::validate()`, `App\Lib\Macros`, `App\Lib\ErrorHandler::handle()`, `App\Controllers\Errors::e404()/e405()/e500()`, `App\App::run()` (CLI), `App\Tasks\*` (Swoole). Static analysers can't see them, hence the `@psalm-suppress UndefinedClass` / `@noinspection` annotations.
 - `kernel.php` and `Lib/Kernel.php` differ only by case. That's why the class lives in `Lib/`: a root-level `Kernel.php` would clash on case-insensitive filesystems.
-- The apps' `composer phpmd` scans `noirapi/`, including `Rector/` and `tests/`, with the default suffixes (so `.inc` too). Keep code clean under `composer phpmd` (PHPMD 3.x-dev, `phpmd.xml`), which CI runs. PHPMD 3 parses PHP 8.4 syntax (property hooks, `new Foo()->bar()`). Apps still on the PHPMD 2.15 phar (a `tools/phpmd.phar`) can't parse hooked files such as `Lib/Controller.php` and `Lib/Model.php`. Fix findings instead of excluding files. When a name is fixed by public API or an interface (`Model::$db`, `Controller::ok()`, `gc()`), use a targeted `@SuppressWarnings("PHPMD.Rule")` with the reason.
+- The apps' `composer phpmd` scans `noirapi/`, including `Rector/` and `tests/`, with the default suffixes (so `.inc` too). Keep code clean under `composer phpmd` (PHPMD 3, `phpmd.xml`), which CI runs. PHPMD 3 parses PHP 8.4 syntax (property hooks, `new Foo()->bar()`). Apps still on the PHPMD 2.15 phar (a `tools/phpmd.phar`) can't parse hooked files such as `Lib/Controller.php` and `Lib/Model.php`. Fix findings instead of excluding files. When a name is fixed by public API or an interface (`Model::$db`, `Controller::ok()`, `gc()`), use a targeted `@SuppressWarnings("PHPMD.Rule")` with the reason.
 
 ## Commands
 
@@ -25,12 +25,14 @@ composer test                                        # PHPUnit: Config root dete
 composer phpmd                                       # PHPMD 3 with phpmd.xml (CI gate)
 composer phpcs                                       # PSR-12, phpcs 4 (CI gate)
 composer phpstan                                     # PHPStan level 5, phpstan.neon.dist (CI gate)
-composer psalm                                       # Psalm 7 beta, psalm.xml.dist, level 4 (CI gate)
+composer psalm                                       # Psalm 7, psalm.xml.dist, level 4 (CI gate)
 composer coverage                                    # coverage summary, needs pcov/Xdebug
 vendor/bin/phpunit --filter LegacyEntryPointRectorTest
 ```
 
 Run these (all but `composer install`) in a capped Docker container, never on the host, per the global rules through the shared runner, one suite per container: `~/.claude/docker/test-php/run.sh phpstan 'composer phpstan'` from the repo root (image `test-php:8.5`, container `test-noirapi-<suite>-HHMM`). PHPMD 3's `--exclude` takes one pattern per option: a comma-separated list matches nothing, so it scans `vendor/` and runs out of memory.
+
+The tools in `require-dev` are pinned to exact versions: CI has no lock file, and a new PHPStan or Psalm release would fail a build nobody changed. Runtime dependencies stay ranges, so CI tests the newest ones apps get. To raise the pins, run `composer outdated --direct`, change the versions in `composer.json`, `composer update`, run every gate, and commit that with the fixes it needs, apart from other work.
 
 Rector fixtures are `tests/Rector/*Fixture/*.php.fixture` (input `-----` expected output), not Rector's usual `.php.inc`, so the apps' phpmd skips them. `tests/Rector/FixtureTestCase.php` feeds Rector a temporary `.inc` copy. Rector derives its temp input path by stripping `.inc` and deletes that path afterwards, so pointing it at a non-`.inc` fixture overwrites and **deletes the fixture**.
 
