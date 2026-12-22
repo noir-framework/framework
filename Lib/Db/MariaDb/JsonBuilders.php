@@ -102,7 +102,11 @@ final class JsonBuilders
             return null;
         }
         foreach ($paths as $path) {
-            $node = Json::update($node, Json::path($path), static fn (): ?JsonNode => null);
+            $steps = Json::path($path);
+            if ($steps === []) {
+                return null;
+            }
+            $node = Json::update($node, $steps, static fn (): ?JsonNode => null);
         }
 
         return $node->format();
@@ -132,7 +136,7 @@ final class JsonBuilders
         }
         $result = $target->type === JsonNode::OBJECT ? $target : new JsonNode(JsonNode::OBJECT, '{}');
         foreach ($patch->members as [, $key, $value]) {
-            $old = Json::find($result, [$key])[0] ?? null;
+            $old = JsonSearch::find($result, [$key])[0] ?? null;
             $result = $value->type === JsonNode::NULL
                 ? $result->without($key)
                 : $result->withMember($key, self::patch($old ?? new JsonNode(JsonNode::NULL, 'null'), $value));
@@ -154,6 +158,9 @@ final class JsonBuilders
         }
         foreach (array_chunk($pairs, 2) as [$path, $value]) {
             $steps = Json::path($path);
+            if ($rule === 'append' && JsonSearch::find($node, $steps) === []) {
+                return null;
+            }
             $new = Json::fromSql($value);
             $node = $steps === []
                 ? self::rule($rule, $node, $new) ?? $node

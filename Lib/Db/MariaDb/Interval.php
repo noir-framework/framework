@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * `INTERVAL value unit` as MariaDB reads it (sql/item_timefunc.cc get_interval_value()): months for YEAR, QUARTER,
  * MONTH and YEAR_MONTH, microseconds for everything else, and how DATE_ADD() applies them.
  *
- * - A simple unit takes a number (`1`, `'2'`, `-3`); a fractional one is rounded, except SECOND, which keeps it.
+ * - A simple unit takes a number (`1`, `'2'`, `-3`); a fractional one is rounded, or cut off when it is a text (as
+ *   PDO binds it), except SECOND, which keeps it.
  * - A composite unit takes a string of numbers separated by anything (`'1:30' HOUR_MINUTE`, `'1-2' YEAR_MONTH`), a
  *   leading `-` negating all of them; missing leading parts are zero (`'5' DAY_SECOND` is 5 seconds); a trailing
  *   microsecond part is a fraction (`'1.5' SECOND_MICROSECOND` is 1.5 s).
@@ -118,28 +119,16 @@ final readonly class Interval
     /**
      * @psalm-pure
      */
-    private static function simple(string $unit, bool $inMonths, int $scale, int|float|string|bool $value): ?self
+    private static function simple(string $unit, bool $inMonths, int $scale, int|float|string|bool $value): self
     {
-        if (is_string($value)) {
-            $match = [];
-            if (preg_match('/^\s*[-+]?\d+(?:\.\d*)?/', $value, $match) !== 1) {
-                return null;
-            }
-            $value = $match[0];
-        }
-
-        $number = (float) $value;
         if ($unit === 'SECOND') {
-            // its decimals are the value's own: 1.5 has one
-            $text = is_float($value) ? (string) $value : trim((string) $value);
-            $dot = strpos($text, '.');
-
-            $decimals = $dot === false ? 0 : Values::decimals(substr($text, $dot + 1));
-
-            return new self($unit, 0, (int) round($number * (float) $scale), $decimals);
+            return new self($unit, 0, Values::secondMicros($value), Values::decimalsOf($value));
         }
 
-        $amount = (int) round($number, 0, PHP_ROUND_HALF_UP) * $scale;
+        // a text by its leading whole number ('1.5' is 1), a number rounded (1.5 is 2)
+        $amount = is_string($value)
+            ? Values::scaled((int) substr($value, 0, strcspn($value, 'eE')), $scale)
+            : Values::scaled(round((float) $value), $scale);
 
         return $inMonths ? new self($unit, $amount, 0, 0) : new self($unit, 0, $amount, $unit === 'MICROSECOND' ? 6 : 0);
     }
@@ -153,20 +142,20 @@ final readonly class Interval
         $value = trim($value);
         $negative = str_starts_with($value, '-');
         $parts = preg_split('/\D+/', ltrim($value, '-'), -1, PREG_SPLIT_NO_EMPTY);
-        if ($parts === false || $parts === [] || count($parts) > count($scales)) {
+        if ($parts === false || count($parts) > count($scales)) {
             return null;
         }
 
         $withFraction = str_ends_with($unit, '_MICROSECOND');
-        if ($withFraction && count($parts) === count($scales)) {
-            // the microsecond part is a fraction: '1.5' is 500000, not 5
+        if ($withFraction && $parts !== []) {
+            // the microsecond part is a fraction, also when it is the only one: '1.5' is 500000, not 5
             $parts[count($parts) - 1] = (string) Values::fractionMicros($parts[count($parts) - 1]);
         }
 
         $total = 0;
         $offset = count($scales) - count($parts);
         foreach ($parts as $i => $part) {
-            $total += (int) $part * $scales[$offset + $i];
+            $total += Values::scaled((int) $part, $scales[$offset + $i]);
         }
         $total = $negative ? -$total : $total;
 

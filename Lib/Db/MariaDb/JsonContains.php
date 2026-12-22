@@ -18,13 +18,14 @@ final class JsonContains
      */
     public static function contains(mixed $document, mixed $candidate, mixed $path = '$'): ?int
     {
-        $node = JsonFunctions::valueAt($document, $path);
         $wanted = Json::parse($candidate);
-        if ($node === null || $wanted === null) {
+        if ($wanted === null || Json::parse($document) === null) {
             return null;
         }
+        $node = JsonFunctions::valueAt($document, $path);
 
-        return self::holds($node->value(), $wanted->value()) ? 1 : 0;
+        // nothing at the path is 0, not NULL
+        return $node !== null && self::holds($node, $wanted) ? 1 : 0;
     }
 
     public static function containsPath(mixed $document, mixed $mode, mixed ...$paths): ?int
@@ -34,38 +35,44 @@ final class JsonContains
         if ($node === null || $paths === []) {
             return null;
         }
-        $hits = array_map(static fn (mixed $path): bool => Json::find($node, Json::path($path)) !== [], $paths);
+        $hits = array_map(static fn (mixed $path): bool => JsonSearch::find($node, Json::path($path)) !== [], $paths);
 
         return ($all ? ! in_array(false, $hits, true) : in_array(true, $hits, true)) ? 1 : 0;
     }
 
-    private static function holds(mixed $target, mixed $wanted): bool
+    private static function holds(JsonNode $target, JsonNode $wanted): bool
     {
-        $targetList = is_array($target) && array_is_list($target);
-        if ($targetList && is_array($wanted) && array_is_list($wanted)) {
-            return array_all($wanted, static fn (mixed $item): bool => self::holds($target, $item));
+        if ($target->type === JsonNode::ARRAY) {
+            return $wanted->type === JsonNode::ARRAY
+                ? array_all($wanted->items, static fn (JsonNode $item): bool => self::holds($target, $item))
+                : array_any($target->items, static fn (JsonNode $have): bool => self::holds($have, $wanted));
         }
-        if ($targetList) {
-            return array_any($target, static fn (mixed $have): bool => self::holds($have, $wanted));
+        if ($target->type === JsonNode::OBJECT) {
+            return $wanted->type === JsonNode::OBJECT && self::holdsMembers($target, $wanted);
         }
 
-        return is_array($wanted) && is_array($target) ? self::holdsMembers($target, $wanted) : self::same($target, $wanted);
+        return self::same($target, $wanted);
+    }
+
+    private static function holdsMembers(JsonNode $target, JsonNode $wanted): bool
+    {
+        return array_all($wanted->members, static function (array $member) use ($target): bool {
+            $have = JsonSearch::find($target, [$member[1]])[0] ?? null;
+
+            return $have !== null && self::holds($have, $member[2]);
+        });
     }
 
     /**
-     * @param array<array-key, mixed> $target
-     * @param array<array-key, mixed> $wanted
+     * Two scalars: 1 is 1.0, but the text "1" is not the number 1.
      */
-    private static function holdsMembers(array $target, array $wanted): bool
+    private static function same(JsonNode $target, JsonNode $wanted): bool
     {
-        return array_all(
-            array_keys($wanted),
-            static fn (int|string $key): bool => array_key_exists($key, $target) && self::holds($target[$key], $wanted[$key]),
-        );
-    }
+        $numbers = [JsonNode::INTEGER, JsonNode::DOUBLE];
+        if (in_array($target->type, $numbers, true) && in_array($wanted->type, $numbers, true)) {
+            return $target->raw === $wanted->raw || (float) $target->raw === (float) $wanted->raw;
+        }
 
-    private static function same(mixed $target, mixed $wanted): bool
-    {
-        return is_numeric($target) && is_numeric($wanted) ? $target == $wanted : $target === $wanted;
+        return $target->type === $wanted->type && $target->text() === $wanted->text();
     }
 }

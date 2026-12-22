@@ -22,7 +22,12 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
 {
     use LogsQueries;
 
+    private static int $connections = 0;
+
     private bool $mariaDb = false;
+
+    /** this connection's number, for the rewriter's cache: its schema is its own */
+    private int $schema = 0;
 
     /** @var array<string, array<string, int>> table (lower case) => column (lower case) => DECIMAL scale */
     private array $decimalColumns = [];
@@ -36,6 +41,7 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
     {
         if (! $this->mariaDb) {
             Functions::register($this, $this->builtInFunctions());
+            $this->schema = ++self::$connections;
             $this->mariaDb = true;
         }
     }
@@ -104,7 +110,7 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
      */
     protected function dialectSql(string $sql): string
     {
-        return $this->mariaDb ? Rewriter::rewrite($sql, $this->decimalScale(...)) : $sql;
+        return $this->mariaDb ? Rewriter::rewrite($sql, $this->decimalScale(...), $this->schema) : $sql;
     }
 
     /**

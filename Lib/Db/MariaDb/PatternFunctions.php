@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Db\MariaDb;
 
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * LIKE and REGEXP as MariaDB matches them, for SQLite (docs/sqlite-mariadb.md). SQLite runs `x LIKE p [ESCAPE e]` as
@@ -31,7 +32,7 @@ final class PatternFunctions
         ];
     }
 
-    /** @psalm-pure */
+    /** @psalm-impure */
     private static function like(mixed $pattern, mixed $value, mixed $escape = '\\'): ?int
     {
         $wanted = Values::text($pattern);
@@ -40,30 +41,66 @@ final class PatternFunctions
             return null;
         }
 
-        return preg_match(self::likeRegex(Collation::fold($wanted), (string) $escape), Collation::fold($text)) === 1 ? 1 : 0;
+        $parts = self::likeParts(Collation::fold($wanted), (string) $escape);
+
+        return self::holdsParts(Collation::fold($text), $parts) ? 1 : 0;
     }
 
     /**
-     * A LIKE pattern as an anchored regex: % is any text, _ any one character, the escape takes the next literally.
+     * The text starts with the first part, ends with the last and has the others between them in order. Each part is
+     * taken at its first place, as a later one can never match more; one regex for the whole pattern would try them
+     * all and run into PCRE's limits on a long text.
      *
+     * @param non-empty-list<string> $parts
+     * @psalm-impure
+     */
+    private static function holdsParts(string $text, array $parts): bool
+    {
+        $position = 0;
+        $final = count($parts) - 1;
+        foreach ($parts as $index => $part) {
+            $match = [];
+            $regex = '/' . ($index === 0 ? '\\G' : '') . $part . ($index === $final ? '\\z' : '') . '/su';
+            $found = preg_match($regex, $text, $match, PREG_OFFSET_CAPTURE, $position);
+            if ($found === false) {
+                // an engine error is not an answer: "no match" would silently leave rows out
+                throw new RuntimeException('LIKE: ' . preg_last_error_msg());
+            }
+            if ($found === 0) {
+                return false;
+            }
+            $position = $match[0][1] + strlen($match[0][0]);
+        }
+
+        return true;
+    }
+
+    /**
+     * The regexes of a LIKE pattern's parts, split at %: _ is any one character, the escape takes the next literally.
+     *
+     * @return non-empty-list<string>
      * @psalm-pure
      */
-    private static function likeRegex(string $pattern, string $escape): string
+    private static function likeParts(string $pattern, string $escape): array
     {
-        $regex = '';
+        $parts = [];
+        $part = '';
         $chars = mb_str_split($pattern);
         $count = count($chars);
         for ($at = 0; $at < $count; $at++) {
             $char = $chars[$at];
             if ($char === $escape && $at + 1 < $count) {
-                $regex .= preg_quote($chars[++$at], '/');
-
-                continue;
+                $part .= preg_quote($chars[++$at], '/');
+            } elseif ($char === '%') {
+                $parts[] = $part;
+                $part = '';
+            } else {
+                $part .= $char === '_' ? '.' : preg_quote($char, '/');
             }
-            $regex .= ['%' => '.*', '_' => '.'][$char] ?? preg_quote($char, '/');
         }
+        $parts[] = $part;
 
-        return '/^' . $regex . '$/su';
+        return $parts;
     }
 
     /**

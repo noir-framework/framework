@@ -11,6 +11,12 @@ namespace Noirapi\Lib\Db\MariaDb;
  */
 final class Values
 {
+    /** sign, whole part, fraction */
+    private const string NUMBER = '/^\s*([-+]?)(\d*)(?:\.(\d*))?/';
+
+    /** three times the microseconds in 9999 years */
+    private const int LIMIT = 1_000_000_000_000_000_000;
+
     private const int MAX_TIME_MICROS = (838 * 3600 + 59 * 60 + 59) * Temporal::MICROS_PER_SECOND;
 
     /**
@@ -55,7 +61,8 @@ final class Values
     }
 
     /**
-     * A number's fractional digits, at most 6 (1.5 has one).
+     * A number's fractional digits, at most 6 (1.5 has one); a text with a fraction has all 6, as in MariaDB. MariaDB
+     * gives a text without one 6 too ('2' is 2.000000): not here, as SQLite would store and compare those zeros.
      *
      * @psalm-pure
      */
@@ -64,10 +71,37 @@ final class Values
         if (! is_scalar($number)) {
             return 0;
         }
-        $text = (string) $number;
-        $dot = strpos($text, '.');
+        $match = [];
+        preg_match(self::NUMBER, (string) $number, $match);
+        $digits = self::decimals(rtrim($match[3] ?? '', '0'));
 
-        return $dot === false ? 0 : self::decimals(rtrim(substr($text, $dot + 1), '0'));
+        return $digits > 0 && is_string($number) ? 6 : $digits;
+    }
+
+    /**
+     * Seconds as microseconds, by a text's leading number; further digits are cut off, not rounded.
+     *
+     * @psalm-pure
+     */
+    public static function secondMicros(int|float|string|bool $seconds): int
+    {
+        $match = [];
+        preg_match(self::NUMBER, (string) self::text($seconds), $match);
+        $micros = self::scaled((int) ($match[2] ?? 0), Temporal::MICROS_PER_SECOND) + self::fractionMicros($match[3] ?? '');
+
+        return ($match[1] ?? '') === '-' ? -$micros : $micros;
+    }
+
+    /**
+     * $number × $scale, held within ±LIMIT: any more is out of MariaDB's range too, and would overflow an integer.
+     *
+     * @psalm-pure
+     */
+    public static function scaled(int|float $number, int $scale): int
+    {
+        $most = intdiv(self::LIMIT, $scale);
+
+        return (int) max(-$most, min($most, $number)) * $scale;
     }
 
     /**

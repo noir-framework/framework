@@ -6,37 +6,28 @@ namespace Noirapi\Lib\Db\MariaDb;
 
 /**
  * STR_TO_DATE(): reads text by MariaDB's `%` specifiers. A DATETIME when the format has date and time parts, a DATE
- * or TIME when only one; null when the text does not match. MariaDB checks ranges only ('31/02/2026' gives
- * '2026-02-31'), and parts the format lacks are zero.
+ * or TIME when only one; null when the text does not match. A text that ends early leaves the other parts zero, one
+ * that goes on is cut off. MariaDB checks ranges only ('31/02/2026' gives '2026-02-31'), and parts the format lacks
+ * are zero.
  *
  * @psalm-api
  */
-final class DateParser
+final class DateParser extends TextReader
 {
     /** specifier => [part, digits] */
     private const array NUMBERS = [
         'Y' => ['year', 4], 'y' => ['shortYear', 2], 'm' => ['month', 2], 'c' => ['month', 2], 'd' => ['day', 2],
         'e' => ['day', 2], 'H' => ['hour', 2], 'k' => ['hour', 2], 'h' => ['hour', 2], 'I' => ['hour', 2],
-        'l' => ['hour', 2], 'i' => ['minute', 2], 'S' => ['second', 2], 's' => ['second', 2],
+        'l' => ['hour', 2], 'i' => ['minute', 2], 'S' => ['second', 2], 's' => ['second', 2], 'j' => ['dayOfYear', 3],
     ];
-    private const array DATE_PARTS = ['year', 'shortYear', 'month', 'day'];
+    /** specifiers that make the answer a DATE, a TIME or (both) a DATETIME */
+    private const string DATE_SPECIFIERS = '/%[YymcdeDjMbaW]/';
+    private const string TIME_SPECIFIERS = '/%[HkhIliSsTrf]/';
 
-    private int $pos = 0;
-    /** @var array{year: int, shortYear: int|null, month: int, day: int, hour: int, minute: int, second: int} */
-    private array $parts = ['year' => 0, 'shortYear' => null, 'month' => 0, 'day' => 0, 'hour' => 0, 'minute' => 0,
-        'second' => 0];
+    /** @var array<string, int> */
+    private array $parts = ['year' => 0, 'month' => 0, 'day' => 0, 'dayOfYear' => 0, 'hour' => 0, 'minute' => 0, 'second' => 0];
     private int $micros = 0;
     private ?bool $afternoon = null;
-    private bool $hasDate = false;
-    private bool $hasTime = false;
-    private bool $hasFraction = false;
-
-    /**
-     * @psalm-mutation-free
-     */
-    private function __construct(private readonly string $text)
-    {
-    }
 
     /**
      * @psalm-pure
@@ -45,19 +36,12 @@ final class DateParser
     {
         $parser = new self($text);
 
-        return $parser->matches($format) ? $parser->result() : null;
+        return $parser->sequence($format) ? $parser->result($format) : null;
     }
 
     /**
-     * @psalm-external-mutation-free
-     */
-    private function matches(string $format): bool
-    {
-        return $this->sequence($format) && trim(substr($this->text, $this->pos)) === '';
-    }
-
-    /**
-     * Reads the text from the current position by $format (also %T's and %r's own formats).
+     * Reads the text from the current position by $format (also %T's and %r's own formats) until either ends. Spaces
+     * may stand before anything.
      *
      * @psalm-external-mutation-free
      */
@@ -65,32 +49,18 @@ final class DateParser
     {
         $length = strlen($format);
         for ($i = 0; $i < $length; $i++) {
+            if (ctype_space($format[$i])) {
+                continue;
+            }
+            if ($this->atEnd()) {
+                return true;
+            }
             $isSpecifier = $format[$i] === '%' && $i + 1 < $length;
-            $matched = $isSpecifier ? $this->specifier($format[++$i]) : $this->literal($format[$i]);
+            $matched = $isSpecifier ? $this->specifier($format[++$i]) : $this->take($format[$i]);
             if (! $matched) {
                 return false;
             }
         }
-
-        return true;
-    }
-
-    /**
-     * A literal character of the format: a space matches any run of spaces, anything else itself.
-     *
-     * @psalm-external-mutation-free
-     */
-    private function literal(string $char): bool
-    {
-        if (ctype_space($char)) {
-            $this->pos += strspn($this->text, " \t\n", $this->pos);
-
-            return true;
-        }
-        if (($this->text[$this->pos] ?? '') !== $char) {
-            return false;
-        }
-        $this->pos++;
 
         return true;
     }
@@ -106,42 +76,50 @@ final class DateParser
 
         return match ($spec) {
             'f' => $this->fraction(),
-            'M' => $this->monthName(false),
-            'b' => $this->monthName(true),
+            'M' => $this->month(false),
+            'b' => $this->month(true),
             'p' => $this->meridiem(),
-            'T' => $this->clock(false),
-            'r' => $this->clock(true),
+            'T' => $this->sequence('%H:%i:%s'),
+            'r' => $this->sequence('%h:%i:%s %p'),
             'a', 'W' => $this->dayName(),
-            '%' => $this->literal('%'),
+            'D' => $this->ordinalDay(),
             default => false,
         };
     }
 
     /**
-     * Up to $digits digits into one part.
+     * Up to $max digits into one part.
      *
      * @psalm-external-mutation-free
      */
-    private function number(string $part, int $digits): bool
+    private function number(string $part, int $max): bool
     {
-        $count = strspn($this->text, '0123456789', $this->pos, $digits);
-        if ($count === 0) {
+        $digits = $this->digits($max);
+        if ($digits === '') {
             return false;
         }
-        $this->parts[$part] = (int) substr($this->text, $this->pos, $count);
-        $this->pos += $count;
-        $this->noteDate(in_array($part, self::DATE_PARTS, true));
+        $number = (int) $digits;
+        if ($part === 'shortYear' || ($part === 'year' && strlen($digits) <= 2)) {
+            // 70 to 99 are 19xx, also for %Y with two digits
+            $part = 'year';
+            $number += $number < 70 ? 2000 : 1900;
+        }
+        $this->parts[$part] = $number;
 
         return true;
     }
 
     /**
+     * `%D`: the day with its two letters (1st, 2nd, …), whatever they are.
+     *
      * @psalm-external-mutation-free
      */
-    private function noteDate(bool $date): void
+    private function ordinalDay(): bool
     {
-        $this->hasDate = $this->hasDate || $date;
-        $this->hasTime = $this->hasTime || ! $date;
+        $isDay = $this->number('day', 2);
+        $this->skip(2);
+
+        return $isDay;
     }
 
     /**
@@ -151,45 +129,22 @@ final class DateParser
      */
     private function fraction(): bool
     {
-        $count = strspn($this->text, '0123456789', $this->pos, 6);
-        if ($count === 0) {
-            return false;
-        }
-        $this->micros = Values::fractionMicros(substr($this->text, $this->pos, $count));
-        $this->pos += $count;
-        $this->hasTime = true;
-        $this->hasFraction = true;
+        $digits = $this->digits(6);
+        $this->micros = Values::fractionMicros($digits);
 
-        return true;
-    }
-
-    /**
-     * `%T` (HH:MM:SS) and `%r` (hh:mm:ss AM).
-     *
-     * @psalm-external-mutation-free
-     */
-    private function clock(bool $twelveHour): bool
-    {
-        return $this->sequence($twelveHour ? '%h:%i:%s %p' : '%H:%i:%s');
+        return $digits !== '';
     }
 
     /**
      * @psalm-external-mutation-free
      */
-    private function monthName(bool $short): bool
+    private function month(bool $short): bool
     {
-        $names = array_map(
-            static fn (int $month): string => $short ? substr(DateFormat::monthName($month), 0, 3) : DateFormat::monthName($month),
-            range(1, 12),
-        );
-        $index = $this->oneOf($names);
-        if ($index === null) {
-            return false;
-        }
-        $this->parts['month'] = $index + 1;
-        $this->noteDate(true);
+        $names = array_map(DateFormat::monthName(...), range(1, 12));
+        $index = $this->word($short ? self::shortNames($names) : $names);
+        $this->parts['month'] = (int) $index + 1;
 
-        return true;
+        return $index !== null;
     }
 
     /**
@@ -201,7 +156,17 @@ final class DateParser
     {
         $names = array_map(DateFormat::dayName(...), range(0, 6));
 
-        return $this->oneOf([...$names, ...array_map(static fn (string $name): string => substr($name, 0, 3), $names)]) !== null;
+        return $this->word([...$names, ...self::shortNames($names)]) !== null;
+    }
+
+    /**
+     * @param list<string> $names
+     * @return list<string>
+     * @psalm-pure
+     */
+    private static function shortNames(array $names): array
+    {
+        return array_map(static fn (string $name): string => substr($name, 0, 3), $names);
     }
 
     /**
@@ -209,72 +174,61 @@ final class DateParser
      */
     private function meridiem(): bool
     {
-        $index = $this->oneOf(['AM', 'PM']);
-        if ($index === null) {
-            return false;
-        }
+        $index = $this->word(['AM', 'PM']);
         $this->afternoon = $index === 1;
 
-        return true;
-    }
-
-    /**
-     * Consumes the first of $words the text continues with (case-insensitively); its index, or null.
-     *
-     * @param list<string> $words
-     * @psalm-external-mutation-free
-     */
-    private function oneOf(array $words): ?int
-    {
-        $rest = substr($this->text, $this->pos);
-        foreach ($words as $index => $word) {
-            if (strncasecmp($rest, $word, strlen($word)) === 0) {
-                $this->pos += strlen($word);
-
-                return $index;
-            }
-        }
-
-        return null;
+        return $index !== null;
     }
 
     /**
      * @psalm-mutation-free
      */
-    private function result(): ?string
+    private function result(string $format): ?string
     {
-        $hour = $this->parts['hour'];
-        if ($this->afternoon !== null) {
-            if ($hour < 1 || $hour > 12) {
-                return null;
-            }
-            $hour = $hour % 12 + ($this->afternoon ? 12 : 0);
-        }
-        if (! $this->inRange($hour)) {
+        $hour = $this->hour();
+        $date = $this->date();
+        if ($hour === null || $date === null || $this->parts['minute'] > 59 || $this->parts['second'] > 59) {
             return null;
         }
-
-        $short = $this->parts['shortYear'];
-        $year = $short === null ? $this->parts['year'] : $short + ($short < 70 ? 2000 : 1900);
-        $date = sprintf('%04d-%02d-%02d', $year, $this->parts['month'], $this->parts['day']);
         $time = sprintf('%02d:%02d:%02d', $hour, $this->parts['minute'], $this->parts['second'])
-            . ($this->hasFraction ? sprintf('.%06d', $this->micros) : '');
+            . (str_contains($format, '%f') ? sprintf('.%06d', $this->micros) : '');
+        if (preg_match(self::TIME_SPECIFIERS, $format) !== 1) {
+            return $date;
+        }
 
-        return match (true) {
-            $this->hasDate && $this->hasTime => $date . ' ' . $time,
-            $this->hasTime => $time,
-            default => $date,
-        };
+        return preg_match(self::DATE_SPECIFIERS, $format) === 1 ? $date . ' ' . $time : $time;
     }
 
     /**
-     * Ranges only, as MariaDB: a day 31 in February passes.
+     * The hour of the day, null when out of range; AM and PM need 1 to 12.
      *
      * @psalm-mutation-free
      */
-    private function inRange(int $hour): bool
+    private function hour(): ?int
     {
-        return $hour <= 23 && $this->parts['minute'] <= 59 && $this->parts['second'] <= 59 && $this->parts['month'] <= 12
-            && $this->parts['day'] <= 31;
+        $hour = $this->parts['hour'];
+        if ($this->afternoon === null) {
+            return $hour <= 23 ? $hour : null;
+        }
+
+        return $hour >= 1 && $hour <= 12 ? $hour % 12 + ($this->afternoon ? 12 : 0) : null;
+    }
+
+    /**
+     * Ranges only, as MariaDB: a day 31 in February passes. A day of the year replaces month and day.
+     *
+     * @psalm-mutation-free
+     */
+    private function date(): ?string
+    {
+        ['year' => $year, 'month' => $month, 'day' => $day, 'dayOfYear' => $dayOfYear] = $this->parts;
+        if ($month > 12 || $day > 31) {
+            return null;
+        }
+        if ($dayOfYear > 0) {
+            return Temporal::fromDaynr(Calendar::daynr($year, 1, 1) + $dayOfYear - 1, 0, Temporal::DATE, 0)?->format();
+        }
+
+        return sprintf('%04d-%02d-%02d', $year, $month, $day);
     }
 }

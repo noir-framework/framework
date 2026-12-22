@@ -67,13 +67,12 @@ final class DateConversions
     private static function makeTime(mixed $hour, mixed $minute, mixed $second): ?string
     {
         if (
-            ! is_numeric($hour) || ! is_numeric($minute) || ! is_numeric($second)
+            ! is_scalar($hour) || ! is_scalar($minute) || ! is_scalar($second)
             || (int) $minute < 0 || (int) $minute > 59 || (float) $second < 0 || (float) $second >= 60
         ) {
             return null;
         }
-        $micros = (int) round((float) $second * 1e6);
-        $total = (abs((int) $hour) * 3600 + (int) $minute * 60) * Temporal::MICROS_PER_SECOND + $micros;
+        $total = (abs((int) $hour) * 3600 + (int) $minute * 60) * Temporal::MICROS_PER_SECOND + Values::secondMicros($second);
 
         return Values::duration((int) $hour < 0 ? -$total : $total, Values::decimalsOf($second));
     }
@@ -91,7 +90,7 @@ final class DateConversions
             return null;
         }
 
-        return Temporal::fromDaynr((int) $daynr, 0, Temporal::DATE, 0)?->format() ?? '0000-00-00';
+        return Temporal::fromDaynr((int) (is_float($daynr) ? round($daynr) : $daynr), 0, Temporal::DATE, 0)?->format() ?? '0000-00-00';
     }
 
     /** @psalm-pure */
@@ -116,10 +115,11 @@ final class DateConversions
     /** @psalm-pure */
     private static function secToTime(mixed $seconds): ?string
     {
-        if (! is_numeric($seconds)) {
+        if (! is_scalar($seconds)) {
             return null;
         }
-        return Values::duration((int) round((float) $seconds * 1e6), Values::decimalsOf($seconds));
+
+        return Values::duration(Values::secondMicros($seconds), Values::decimalsOf($seconds));
     }
 
     /** @psalm-pure */

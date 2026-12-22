@@ -10,9 +10,12 @@ declare(strict_types=1);
 
 return [
     'setup' => [
-        'CREATE TABLE money (id INT PRIMARY KEY, amount DECIMAL(15,2), qty INT, price DECIMAL(10,4), note VARCHAR(20))',
-        "INSERT INTO money VALUES (1, 50.00, 2, 0.1, 'a'), (2, 0.10, 3, 0.2, 'b'), (3, 0.20, NULL, 1.2345, NULL),"
+        'CREATE TABLE money (id INT PRIMARY KEY, amount DECIMAL(15,2), qty INT, price DECIMAL(10,4), note VARCHAR(20),'
+            . ' coins DECIMAL(30,18))',
+        "INSERT INTO money (id, amount, qty, price, note) VALUES (1, 50.00, 2, 0.1, 'a'), (2, 0.10, 3, 0.2, 'b'), (3, 0.20, NULL, 1.2345, NULL),"
             . " (4, -12.35, 1, NULL, 'a'), (5, NULL, 4, 2, 'b'), (6, 2.675, 5, 0.33333, 'c'), (7, 1000000.5, 1, 0, 'c')",
+        'UPDATE money SET coins = 10.5 WHERE id = 1',
+        'UPDATE money SET coins = 0.25 WHERE id = 2',
     ],
     'queries' => [
         'SELECT id, amount, price, qty FROM money ORDER BY id',
@@ -29,5 +32,9 @@ return [
         'SELECT id, amount FROM money ORDER BY amount DESC, id LIMIT 3',
         'SELECT SUM(amount) FROM money WHERE id IN (2, 3)',
         'SELECT COUNT(amount), COUNT(*), SUM(id) FROM money',
+        // more units than an integer holds: DECIMAL(30,18)
+        'SELECT SUM(coins), AVG(coins), MIN(coins) FROM money',
+        'SELECT id, SUM(amount) OVER (ORDER BY id), MIN(amount) OVER (PARTITION BY note) FROM money ORDER BY id',
+        'SELECT id, AVG(m.price) OVER w FROM money m WINDOW w AS (PARTITION BY note) ORDER BY id',
     ],
 ];

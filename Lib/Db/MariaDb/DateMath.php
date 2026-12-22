@@ -141,8 +141,9 @@ final class DateMath
         if ($base === null || $add === null || $base->kind === Temporal::DATE) {
             return null;
         }
-        $decimals = max($base->decimals, $add->decimals);
         $total = $base->totalMicros() + $sign * $add->micros;
+        // MariaDB: a fraction in the answer has all 6 digits, none is left out
+        $decimals = $total % Temporal::MICROS_PER_SECOND === 0 ? 0 : 6;
         if ($base->kind === Temporal::TIME) {
             return Values::duration($total, $decimals);
         }

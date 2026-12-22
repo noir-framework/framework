@@ -61,6 +61,16 @@ final class DecimalWords
         $scale = $scaleOf === null ? null : self::columnScale($list, $open, $close, $tables, $scaleOf);
         $name = $list->upper($index);
         $exact = self::AGGREGATES[$name];
+        $window = self::windowEnd($list, $close);
+
+        if ($window !== null) {
+            return $scale === null ? $list : $list->replace($index, $window, Tokenizer::EXPR, self::windowCall(
+                $name,
+                $argument,
+                $list->join($close + 1, $window),
+                $scale,
+            ));
+        }
 
         if ($exact !== null) {
             return $list->replace($index, $close, Tokenizer::EXPR, "$exact($argument, " . ($scale ?? 'NULL') . ')');
@@ -69,6 +79,32 @@ final class DecimalWords
         return $scale === null
             ? $list
             : $list->replace($index, $close, Tokenizer::EXPR, "MARIADB_DECIMAL($name($argument), $scale)");
+    }
+
+    /**
+     * A PHP aggregate cannot be a window function: SQLite's own, its answer rounded to the scale. SUM and AVG take the
+     * values rounded too, as MariaDB stores them; MIN and MAX would compare that text as text.
+     *
+     * @psalm-pure
+     */
+    private static function windowCall(string $name, string $argument, string $over, int $scale): string
+    {
+        $value = self::AGGREGATES[$name] === null ? $argument : "MARIADB_DECIMAL($argument, $scale)";
+
+        return "MARIADB_DECIMAL($name($value)$over, " . ($name === 'AVG' ? $scale + Decimal::AVG_EXTRA : $scale) . ')';
+    }
+
+    /**
+     * The last token of `OVER (…)` or `OVER name` after the call, null without one.
+     *
+     * @psalm-pure
+     */
+    private static function windowEnd(TokenList $list, int $close): ?int
+    {
+        $over = $list->next($close);
+        $window = $over !== null && $list->upper($over) === 'OVER' ? $list->next($over) : null;
+
+        return $window !== null && $list->upper($window) === '(' ? $list->matching($window) : $window;
     }
 
     /**

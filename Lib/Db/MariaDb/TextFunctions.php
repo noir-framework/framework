@@ -155,7 +155,7 @@ final class TextFunctions
     {
         $text = Values::text($value);
 
-        return $text === null ? null : mb_strtolower($text, 'UTF-8');
+        return $text === null ? null : mb_convert_case($text, MB_CASE_LOWER_SIMPLE, 'UTF-8');
     }
 
     /** @psalm-pure */
@@ -163,7 +163,7 @@ final class TextFunctions
     {
         $text = Values::text($value);
 
-        return $text === null ? null : mb_strtoupper($text, 'UTF-8');
+        return $text === null ? null : mb_convert_case($text, MB_CASE_UPPER_SIMPLE, 'UTF-8');
     }
 
     /** @psalm-pure */

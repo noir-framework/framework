@@ -18,6 +18,9 @@ use DateTimeZone;
 final class ClockFunctions
 {
     /** @var (Closure(): DateTimeImmutable)|null a fixed clock for tests */
+    /** 2106-02-07 06:28:15 UTC, the last one MariaDB 11.8 has (2038-01-19 before 11.5) */
+    private const int LAST_SECOND = 4_294_967_295;
+
     private static ?Closure $clock = null;
 
     /**
@@ -112,7 +115,7 @@ final class ClockFunctions
         // the whole local date and time at once: adding seconds to midnight would be wrong on a DST change day
         $local = new DateTimeImmutable($date->withKind(Temporal::DATETIME, 0)->format());
         $seconds = $local->getTimestamp();
-        if ($seconds <= 0) {
+        if ($seconds <= 0 || $seconds > self::LAST_SECOND) {
             // MariaDB 11: the epoch itself and anything before it are out of range
             return null;
         }
@@ -123,15 +126,14 @@ final class ClockFunctions
     /** @psalm-impure */
     private static function fromUnixtime(mixed $timestamp, mixed $format = null): ?string
     {
-        if (! is_numeric($timestamp) || $timestamp <= 0) {
+        $micros = is_scalar($timestamp) ? Values::secondMicros($timestamp) : 0;
+        $whole = intdiv($micros, Temporal::MICROS_PER_SECOND);
+        if ($micros <= 0 || $whole > self::LAST_SECOND) {
             return null;
         }
-        $dot = strpos((string) $timestamp, '.');
-        $decimals = $dot === false ? 0 : Values::decimals(substr((string) $timestamp, $dot + 1));
-        $whole = (int) floor((float) $timestamp);
-        $micros = (int) round(((float) $timestamp - (float) $whole) * 1e6);
+        $decimals = Values::decimalsOf($timestamp);
         $local = new DateTimeImmutable('@' . $whole)->setTimezone(new DateTimeZone(date_default_timezone_get()));
-        $text = $local->format('Y-m-d H:i:s') . ($decimals > 0 ? '.' . substr(sprintf('%06d', $micros), 0, $decimals) : '');
+        $text = $local->format('Y-m-d H:i:s') . ($decimals > 0 ? '.' . substr(sprintf('%06d', $micros % Temporal::MICROS_PER_SECOND), 0, $decimals) : '');
 
         $date = Temporal::parse($text);
 

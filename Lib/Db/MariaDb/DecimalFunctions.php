@@ -80,8 +80,9 @@ final class DecimalFunctions
         $add = Decimal::units($text, $scale);
         $sum = $units === null || $add === null ? null : $units + $add;
         if (! is_int($sum)) {
-            // beyond PHP's integers: go on in floats, as SQLite would
+            // beyond PHP's integers: go on in floats, as SQLite would, still answered with the scale
             $total['exact'] = false;
+            $total['scale'] = $scale;
 
             return $total;
         }

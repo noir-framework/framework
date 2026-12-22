@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Db\MariaDb;
 
 /**
- * MariaDB's GROUP_CONCAT as a SQLite aggregate, called as GroupWords writes it: MARIADB_GROUP_CONCAT(separator,
- * distinct, 'directions' (A/D per key), offset, limit (-1: all), keys…, values…). A row with a NULL value is left
- * out; DISTINCT and ORDER BY compare as utf8mb4_general_ci; NULL keys sort first; no rows give NULL.
+ * MariaDB's GROUP_CONCAT as a SQLite aggregate, called as GroupWords writes it: MARIADB_GROUP_CONCAT(distinct,
+ * 'directions' (A/D per key), number of values, values…, keys…, separator, offset, limit (-1: all)). A row with a
+ * NULL value is left out; DISTINCT and ORDER BY compare as utf8mb4_general_ci; NULL keys sort first; no rows give NULL.
  *
  * @psalm-type Group = array{separator: string, distinct: bool, directions: string, offset: int, limit: int,
  *     rows: list<array{list<mixed>, string}>}
@@ -31,13 +31,14 @@ final class GroupConcat
      * @return Group
      * @psalm-pure
      */
-    private static function step(?array $group, int $row, mixed $separator, mixed $distinct, mixed $directions, mixed $offset, mixed $limit, mixed ...$arguments): array
+    private static function step(?array $group, int $row, mixed $distinct, mixed $directions, mixed $values, mixed ...$arguments): array
     {
         unset($row);
+        [$separator, $offset, $limit] = array_slice($arguments, -3);
         $group ??= ['separator' => (string) Values::text($separator), 'distinct' => (bool) $distinct,
             'directions' => (string) $directions, 'offset' => (int) $offset, 'limit' => (int) $limit, 'rows' => []];
-        $keys = array_slice($arguments, 0, strlen($group['directions']));
-        $texts = array_map(Values::text(...), array_slice($arguments, strlen($group['directions'])));
+        $texts = array_map(Values::text(...), array_slice($arguments, 0, (int) $values));
+        $keys = array_slice($arguments, (int) $values, strlen($group['directions']));
         if (! in_array(null, $texts, true)) {
             $group['rows'][] = [$keys, implode('', $texts)];
         }

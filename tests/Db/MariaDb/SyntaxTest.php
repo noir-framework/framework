@@ -77,6 +77,43 @@ final class SyntaxTest extends TestCase
         self::assertSame("a's", $statement->fetchColumn());
     }
 
+    public function testPlaceholdersKeepTheirOrder(): void
+    {
+        $pdo = self::pdo();
+        $first = $pdo->prepare('SELECT INTERVAL ? DAY + ?');
+        $first->execute([1, '2026-01-31']);
+        self::assertSame('2026-02-01', $first->fetchColumn());
+
+        $group = $pdo->prepare('SELECT GROUP_CONCAT(CONCAT(name, ?) ORDER BY FIELD(id, ?) DESC LIMIT ?) FROM t WHERE id < ?');
+        $group->execute(['!', 2, 5, 9]);
+        self::assertSame('b!,a!', $group->fetchColumn());
+    }
+
+    public function testEachDatabaseHasItsOwnScales(): void
+    {
+        $answers = [];
+        foreach ([2, 4] as $scale) {
+            $pdo = self::pdo();
+            $pdo->exec("CREATE TABLE prices (amount DECIMAL(10,$scale)); INSERT INTO prices VALUES (1.5)");
+            $answers[] = $pdo->query('SELECT SUM(amount) FROM prices')->fetchColumn();
+        }
+
+        self::assertSame(['1.50', '1.5000'], $answers);
+    }
+
+    public function testLikeOnALongText(): void
+    {
+        $statement = self::pdo()->prepare('SELECT ? LIKE ?');
+        $statement->execute(['b' . str_repeat('a', 20000), '%a%a%a%b']);
+        self::assertSame(0, (int) $statement->fetchColumn());
+
+        $statement->execute([str_repeat('lorem ipsum ', 200000) . 'needle here', '%ipsum%ne_dle%']);
+        self::assertSame(1, (int) $statement->fetchColumn());
+
+        $statement->execute([str_repeat('lorem ipsum ', 300000) . 'needle', '%lorem%needle%']);
+        self::assertSame(1, (int) $statement->fetchColumn());
+    }
+
     public function testRefusesWhatItCannotRewrite(): void
     {
         $this->expectException(UnsupportedSyntax::class);

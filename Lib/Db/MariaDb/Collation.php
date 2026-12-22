@@ -96,6 +96,7 @@ final class Collation
         'ż' => 'z',
         'ž' => 'z',
         'ß' => 's',
+        'ς' => 'σ',
     ];
 
     /**
@@ -103,7 +104,7 @@ final class Collation
      */
     public static function fold(string $text): string
     {
-        return strtr(mb_strtolower($text, 'UTF-8'), self::ACCENTS);
+        return strtr(mb_convert_case($text, MB_CASE_LOWER_SIMPLE, 'UTF-8'), self::ACCENTS);
     }
 
     /**

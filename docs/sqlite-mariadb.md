@@ -69,7 +69,8 @@ months or years stays a DATE, anything with a time part is a DATETIME; `TIMESTAM
 
 | You write (MariaDB) | SQLite runs |
 | --- | --- |
-| `d + INTERVAL 1 DAY`, `INTERVAL 1 DAY + d` | `DATE_ADD(d, 1, 'DAY')` |
+| `d + INTERVAL 1 DAY` | `DATE_ADD(d, 1, 'DAY')` |
+| `INTERVAL 1 DAY + d` | `TIMESTAMPADD('DAY', 1, d)` |
 | `d - INTERVAL ? MONTH` | `DATE_SUB(d, ?, 'MONTH')` |
 | `DATE_ADD(d, INTERVAL 1 HOUR)` (also `DATE_SUB`, `ADDDATE`, `SUBDATE`) | `DATE_ADD(d, 1, 'HOUR')` |
 | `TIMESTAMPDIFF(DAY, a, b)`, `TIMESTAMPADD(MINUTE, n, d)` | `TIMESTAMPDIFF('DAY', a, b)` … |
@@ -100,6 +101,10 @@ them up is floating point (0.1 + 0.2 = 0.30000000000000004). In the MariaDB dial
   and `SUM(expression)` takes its scale from the values (`SUM(price * qty)` can be `'4.4'` where MariaDB says
   `'4.4000'`). The rule: no money arithmetic or division in SQL; fetch the values and compute in
   PHP. `SUM(DISTINCT x)` stays SQLite's (a floating-point sum).
+- **Window functions** (`SUM(x) OVER (…)`) are SQLite's own: of a DECIMAL column the answer is rounded to MariaDB's
+  scale, of anything else it is a SQLite number (`AVG(qty) OVER ()` is 2.66666666666667, not `'2.6667'`).
+- **Very large sums** (over 9.2 × 10^18 units of the scale, so from 9.2 at `DECIMAL(30,18)`) go on in floating point:
+  the scale is right, digits after about the 15th are not.
 
 ## Strings, logic and patterns
 
@@ -192,6 +197,11 @@ first, no rows give NULL. MariaDB's 1 MB `group_concat_max_len` cut is not appli
   NOCASE. A custom collation would make the database unreadable for other tools (sqlite3, DB Browser), so this stays
   until a C extension can fold Unicode; store what you compare normalised (e.g. e-mails lower-cased).
   The functions and LIKE above do fold Unicode.
+- **Zeros after the seconds.** Where MariaDB writes a text's seconds with six zeros (`SEC_TO_TIME('1')` is
+  `00:00:01.000000`, `d + INTERVAL '2' SECOND` too), the dialect leaves them out: SQLite stores and compares the text.
+- **`STR_TO_DATE()` with a day and a time but no month or year** (`'%d %H:%i'`) is a TIME with the days as hours in
+  MariaDB; here a DATETIME with zeros.
+- **`INTERVAL 1.30 HOUR_MINUTE`** as a number loses its last zero (1 h 3 min); write `'1:30'`.
 - **Arithmetic** follows SQLite: `5/2` is 2 (2.5000 in MariaDB), decimals add up in floating point. The rule: no
   division or money arithmetic in SQL (see DECIMAL).
 - `rowCount()` after UPDATE counts rows matched on SQLite, rows changed on MariaDB (unless MYSQL_ATTR_FOUND_ROWS):

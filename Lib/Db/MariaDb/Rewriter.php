@@ -36,14 +36,15 @@ final class Rewriter
     /**
      * @param (Closure(string, string): ?int)|null $scaleOf table, column → its DECIMAL scale (DecimalWords); without
      *        it, SUM/AVG take their scale from the values
+     * @param int $schema the connection $scaleOf reads: two databases can give the same SQL other scales
      * @psalm-impure
      */
-    public static function rewrite(string $sql, ?Closure $scaleOf = null): string
+    public static function rewrite(string $sql, ?Closure $scaleOf = null, int $schema = 0): string
     {
         if (preg_match(self::TRIGGER, $sql) !== 1) {
             return $sql;
         }
-        $key = ($scaleOf === null ? '-' : '+') . $sql;
+        $key = ($scaleOf === null ? '-' : $schema . '+') . $sql;
         if (! isset(self::$cache[$key])) {
             if (count(self::$cache) >= self::CACHE_SIZE) {
                 self::$cache = [];
@@ -104,7 +105,8 @@ final class Rewriter
             throw new UnsupportedSyntax('INTERVAL value UNIT expected');
         }
 
-        $arguments = $list->join($valueStart, $valueEnd) . ", '" . $list->upper($unit) . "'";
+        $amount = $list->join($valueStart, $valueEnd);
+        $arguments = $amount . ", '" . $list->upper($unit) . "'";
         $before = $list->previous($interval);
         $after = $list->next($unit);
 
@@ -112,7 +114,7 @@ final class Rewriter
             self::isIntervalArgument($list, $before, $after) => $list->replace($interval, $unit, Tokenizer::EXPR, $arguments),
             in_array($list->upper($before), ['+', '-'], true) && $before !== null
                 => self::afterOperand($list, $before, $unit, $after, $arguments),
-            $list->upper($after) === '+' && $after !== null => self::beforeOperand($list, $interval, $after, $arguments),
+            $list->upper($after) === '+' && $after !== null => self::beforeOperand($list, $interval, $after, "'" . $list->upper($unit) . "', " . $amount),
             default => throw new UnsupportedSyntax(
                 'INTERVAL here is not supported on SQLite: write d + INTERVAL n UNIT or DATE_ADD()',
             ),
@@ -173,7 +175,8 @@ final class Rewriter
     }
 
     /**
-     * `INTERVAL 1 DAY + d` → DATE_ADD(d, 1, 'DAY').
+     * `INTERVAL 1 DAY + d` → TIMESTAMPADD('DAY', 1, d): the amount stays before the date, so `?` placeholders keep
+     * their order.
      *
      * @psalm-pure
      */
@@ -186,7 +189,7 @@ final class Rewriter
         }
         self::refuseNeighbours($list, $list->previous($interval), $list->next($rightEnd));
 
-        return $list->replace($interval, $rightEnd, Tokenizer::EXPR, "DATE_ADD({$list->join($rightStart, $rightEnd)}, $arguments)");
+        return $list->replace($interval, $rightEnd, Tokenizer::EXPR, "TIMESTAMPADD($arguments, {$list->join($rightStart, $rightEnd)})");
     }
 
     /**

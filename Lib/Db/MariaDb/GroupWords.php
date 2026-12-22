@@ -6,7 +6,7 @@ namespace Noirapi\Lib\Db\MariaDb;
 
 /**
  * The rewriter's GROUP_CONCAT rule (docs/sqlite-mariadb.md): `GROUP_CONCAT([DISTINCT] e1[, e2…] [ORDER BY k [ASC|DESC],
- * …] [SEPARATOR 's'] [LIMIT [offset,] n])` → `MARIADB_GROUP_CONCAT(sep, distinct, 'dirs', offset, limit, keys…, values…)`
+ * …] [SEPARATOR 's'] [LIMIT [offset,] n])` → `MARIADB_GROUP_CONCAT(distinct, 'dirs', n, values…, keys…, sep, offset, limit)`
  * (GroupConcat), which SQLite can parse; SQLite's own group_concat() has no ORDER BY before 3.44, no SEPARATOR word
  * and no LIMIT.
  *
@@ -118,6 +118,9 @@ final class GroupWords
         $limit = $parts['limit'] === [] ? '' : $text($parts['limit'][0]);
         [$offset, $count] = str_contains($limit, ',') ? array_map('trim', explode(',', $limit, 2)) : ['0', $limit === '' ? '-1' : $limit];
 
-        return 'MARIADB_GROUP_CONCAT(' . implode(', ', [$separator, $distinct, "'$directions'", $offset, $count, ...$keys, ...$values]) . ')';
+        // the parts in the order they were written, so `?` placeholders keep theirs
+        $arguments = [$distinct, "'$directions'", (string) count($values), ...$values, ...$keys, $separator, $offset, $count];
+
+        return 'MARIADB_GROUP_CONCAT(' . implode(', ', $arguments) . ')';
     }
 }

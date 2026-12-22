@@ -49,4 +49,10 @@ return [
     "'abc ' LIKE 'abc'", "'' LIKE '%'", "NULL LIKE 'a'", "'a' NOT LIKE 'b'", "'ab\\nc' LIKE 'ab%'",
     "'Hello' REGEXP '^h'", "'Hello' REGEXP 'x'", "'abc123' REGEXP '[0-9]+'", "'Hello' RLIKE 'L{2}'", "NULL REGEXP 'a'",
     "'Ивaн' REGEXP 'ИВ'",
+    // LIKE to the end of the text, line ends included
+    "'abc\\n' LIKE 'abc'", "'abc\\n' LIKE 'abc_'", "'a\\nb' LIKE 'a%b'", "'axbxc' LIKE '%x_x%'", "'axbxc' LIKE '%x_x'",
+    "'abab' LIKE '%ab'", "'ab' LIKE 'ab%ab'", "'aab' LIKE '%ab%b'", "'abcbc' LIKE 'a%bc'", "'' LIKE '%'", "'' LIKE ''",
+    "'a%b' LIKE 'a\\%b'", "'axb' LIKE 'a\\%b'", "'a%b' LIKE 'a|%b' ESCAPE '|'", "'aXbYc' LIKE 'a%%_b%c'",
+    // one letter stays one letter
+    "UPPER('straße')", "UPPER('ŉ')", "LOWER('İ')",
 ];

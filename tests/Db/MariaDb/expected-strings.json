@@ -154,5 +154,22 @@
     "'abc123' REGEXP '[0-9]+'": "1",
     "'Hello' RLIKE 'L{2}'": "1",
     "NULL REGEXP 'a'": null,
-    "'\u0418\u0432a\u043d' REGEXP '\u0418\u0412'": "1"
+    "'\u0418\u0432a\u043d' REGEXP '\u0418\u0412'": "1",
+    "'abc\\n' LIKE 'abc'": "0",
+    "'abc\\n' LIKE 'abc_'": "1",
+    "'a\\nb' LIKE 'a%b'": "1",
+    "'axbxc' LIKE '%x_x%'": "1",
+    "'axbxc' LIKE '%x_x'": "0",
+    "'abab' LIKE '%ab'": "1",
+    "'ab' LIKE 'ab%ab'": "0",
+    "'aab' LIKE '%ab%b'": "0",
+    "'abcbc' LIKE 'a%bc'": "1",
+    "'' LIKE ''": "1",
+    "'a%b' LIKE 'a\\%b'": "1",
+    "'axb' LIKE 'a\\%b'": "0",
+    "'a%b' LIKE 'a|%b' ESCAPE '|'": "1",
+    "'aXbYc' LIKE 'a%%_b%c'": "1",
+    "UPPER('stra\u00dfe')": "STRA\u00dfE",
+    "UPPER('\u0149')": "\u0149",
+    "LOWER('\u0130')": "i"
 }

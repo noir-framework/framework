@@ -60,13 +60,9 @@ final class JsonFunctions
         if ($node === null || $paths === []) {
             return null;
         }
-        $found = [];
-        $many = count($paths) > 1;
-        foreach ($paths as $path) {
-            $steps = Json::path($path);
-            $many = $many || Json::isWildcard($steps);
-            array_push($found, ...Json::find($node, $steps));
-        }
+        $steps = array_map(Json::path(...), array_values($paths));
+        $many = count($steps) > 1 || Json::isWildcard($steps[0]);
+        $found = JsonSearch::findAll($node, $steps);
         if ($found === []) {
             return null;
         }
@@ -139,6 +135,6 @@ final class JsonFunctions
     {
         $node = Json::parse($document);
 
-        return $node === null ? null : (Json::find($node, Json::path($path))[0] ?? null);
+        return $node === null ? null : (JsonSearch::find($node, Json::path($path))[0] ?? null);
     }
 }

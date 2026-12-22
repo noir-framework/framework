@@ -66,38 +66,9 @@ final class Json
     }
 
     /**
-     * The values at a path.
-     *
-     * @param list<string|int> $steps
-     * @return list<JsonNode>
-     */
-    public static function find(JsonNode $node, array $steps): array
-    {
-        if ($steps === []) {
-            return [$node];
-        }
-        $step = array_shift($steps);
-        $children = match (true) {
-            $node->type === JsonNode::OBJECT && is_string($step) => array_column(
-                array_values(array_filter($node->members, static fn (array $member): bool => $step === '*' || $member[1] === $step)),
-                2,
-            ),
-            $node->type === JsonNode::ARRAY && is_int($step) => $step === -1
-                ? $node->items
-                : (isset($node->items[$step]) ? [$node->items[$step]] : []),
-            default => [],
-        };
-        $found = [];
-        foreach ($children as $child) {
-            array_push($found, ...self::find($child, $steps));
-        }
-
-        return $found;
-    }
-
-    /**
      * The document with $change applied to the value at the path (null there when it is missing); $change returns the
-     * new value, or null to leave it out. A missing parent leaves the document as it was.
+     * new value, or null to leave it out. A missing parent leaves the document as it was. Anything but an array is
+     * read as an array of itself: its [0] is the value, any further place makes it an array.
      *
      * @param list<string|int> $steps
      * @param \Closure(?JsonNode): ?JsonNode $change
@@ -110,7 +81,30 @@ final class Json
         $step = array_shift($steps);
         $fits = ($node->type === JsonNode::OBJECT && is_string($step)) || ($node->type === JsonNode::ARRAY && is_int($step));
 
-        return $fits ? self::updateChild($node, $step, $steps, $change) : $node;
+        if ($fits) {
+            return self::updateChild($node, $step, $steps, $change);
+        }
+
+        return is_int($step) && $node->type !== JsonNode::ARRAY ? self::updateOnly($node, $step, $steps, $change) : $node;
+    }
+
+    /**
+     * update() at [$step] of a value that is not an array.
+     *
+     * @param list<string|int> $rest the steps below $step
+     * @param \Closure(?JsonNode): ?JsonNode $change
+     */
+    private static function updateOnly(JsonNode $node, int $step, array $rest, \Closure $change): JsonNode
+    {
+        if ($rest !== []) {
+            return $step === 0 ? self::update($node, $rest, $change) : $node;
+        }
+        $new = $change($step === 0 ? $node : null);
+        if ($new === null) {
+            return $node;
+        }
+
+        return $step === 0 ? $new : new JsonNode(JsonNode::ARRAY, '', [], [$node, $new]);
     }
 
     /**
@@ -119,7 +113,7 @@ final class Json
      */
     private static function updateChild(JsonNode $node, string|int $step, array $rest, \Closure $change): JsonNode
     {
-        $current = self::find($node, [$step])[0] ?? null;
+        $current = JsonSearch::find($node, [$step])[0] ?? null;
         if ($rest !== []) {
             return $current === null ? $node : self::replace($node, $step, self::update($current, $rest, $change));
         }
