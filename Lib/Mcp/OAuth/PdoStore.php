@@ -19,7 +19,7 @@ use RuntimeException;
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the Store interface's methods
  */
-final class PdoStore implements Store, HasDeviceStore
+final class PdoStore implements Store, HasDeviceStore, EndsReused
 {
     /** Seconds an app may stay registered without any account approving it. */
     private const int UNAPPROVED_TTL = 86_400;
@@ -206,6 +206,7 @@ final class PdoStore implements Store, HasDeviceStore
         array $data = [],
     ): void {
         $now = time();
+        $this->model->db->from($this->grantsTable)->where('refresh_expires')->lessThan(self::time($now))->delete();
         $this->model->db->insert([
             'client_id'       => $clientId,
             'user_id'         => $subject,
@@ -307,6 +308,20 @@ final class PdoStore implements Store, HasDeviceStore
                 $group->where('access_hash')->is($tokenHash)->orWhere('refresh_hash')->is($tokenHash);
             })
             ->delete();
+    }
+
+    #[Override]
+    public function endReused(string $family, int $clientId, int $expiresBefore): bool
+    {
+        if (preg_match('/^[0-9a-f]{32}$/D', $family) !== 1) {
+            return false;
+        }
+
+        return $this->model->db->from($this->grantsTable)
+            ->where('refresh_hash')->like($family . '%')
+            ->andWhere('client_id')->is($clientId)
+            ->andWhere('refresh_expires')->lessThan(self::time($expiresBefore))
+            ->delete() > 0;
     }
 
     /** The unexpired connection holding token hash $hash, with its app's name and client_id. */

@@ -6,10 +6,16 @@ namespace Noirapi\Tests\Mcp;
 
 use Noirapi\Config;
 use Noirapi\Lib\Mcp\OAuth\DeviceCode;
+use Noirapi\Lib\Mcp\OAuth\MemoryStore;
+use Noirapi\Lib\Mcp\OAuth\OAuthConfig;
+use Noirapi\Lib\Mcp\OAuth\OAuthError;
 use Noirapi\Lib\Mcp\OAuth\PdoDeviceStore;
 use Noirapi\Lib\Mcp\OAuth\PdoStore;
+use Noirapi\Lib\Mcp\OAuth\RefreshToken;
+use Noirapi\Lib\Mcp\OAuth\Tokens;
 use Noirapi\Lib\Model;
 use Override;
+use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -19,6 +25,9 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(PdoStore::class)]
 #[CoversClass(PdoDeviceStore::class)]
+#[CoversClass(RefreshToken::class)]
+#[CoversClass(Tokens::class)]
+#[CoversClass(MemoryStore::class)]
 final class PdoStoreTest extends TestCase
 {
     private string $file = '';
@@ -154,5 +163,81 @@ final class PdoStoreTest extends TestCase
         self::assertTrue($store->denyDevice('u3'));
         self::assertSame(DeviceCode::DENIED, $store->pollDevice('d3', $now)[0]->status ?? null);
         self::assertFalse($store->takeDevice('d3'));
+    }
+
+    public function testAReusedRefreshTokenEndsTheConnection(): void
+    {
+        $store = new PdoStore();
+        $app = $store->registerClient('App', ['https://a.example/cb'], 'none')['client_id'];
+        $other = $store->registerClient('Other', ['https://b.example/cb'], 'none')['client_id'];
+        $tokens = new Tokens(new OAuthConfig('https://r.test', ['s'], 'App', '/connect'), $store);
+        // the first token as stored before 2.16
+        $first = bin2hex(random_bytes(32));
+        $store->createGrant($store->client($app)->id ?? 0, '42', 's', 'https://r.test/mcp', 'a1', hash('sha256', $first), 3600, 86_400);
+
+        $second = self::refresh($tokens, $app, $first);
+        self::assertNotNull($second);
+        self::assertNull(self::refresh($tokens, $app, $first), 'refused');
+        $third = self::refresh($tokens, $app, $second);
+        self::assertNotNull($third, 'a second refresh right away does not end the connection');
+
+        $this->age(60);
+        self::assertNull(self::refresh($tokens, $app, bin2hex(random_bytes(32))));
+        self::assertNull(self::refresh($tokens, $other, $first));
+        self::assertCount(1, $store->grants('42'), 'an unknown token or another app ends nothing');
+
+        self::assertNull(self::refresh($tokens, $app, $first), 'any older token, not only the last');
+        self::assertSame([], $store->grants('42'));
+        self::assertNull(self::refresh($tokens, $app, $third), 'the thief\'s or the app\'s: both are out');
+    }
+
+    public function testRevokingByRefreshToken(): void
+    {
+        $store = new PdoStore();
+        $app = $store->registerClient('App', ['https://a.example/cb'], 'none')['client_id'];
+        $tokens = new Tokens(new OAuthConfig('https://r.test', ['s'], 'App', '/connect'), $store);
+        $token = RefreshToken::next();
+        $store->createGrant($store->client($app)->id ?? 0, '42', 's', 'https://r.test/mcp', 'a1', RefreshToken::hash($token), 3600, 86_400);
+
+        $tokens->revoke(['token' => $token, 'client_id' => $app], null);
+
+        self::assertSame([], $store->grants('42'));
+    }
+
+    public function testExpiredConnectionsAreDeleted(): void
+    {
+        foreach ([new PdoStore(), new MemoryStore()] as $store) {
+            $client = $store->saveDocumentClient('app', 'App', []);
+            $store->createGrant($client->id, '1', 's', 'https://r.test/mcp', 'a1', 'r1', -10, -5);
+            $store->createGrant($client->id, '2', 's', 'https://r.test/mcp', 'a2', 'r2', 3600, 86_400);
+            $store->createGrant($client->id, '3', 's', 'https://r.test/mcp', 'a3', 'r3', 3600, 86_400);
+            self::assertCount(1, $store->grants('2'));
+            if ($store instanceof MemoryStore) {
+                self::assertSame([], $store->grants('1'));
+            }
+        }
+        $rows = new Model()->db->getConnection()->getPDO()->query('SELECT user_id FROM oauth_grants ORDER BY user_id');
+        self::assertSame(['2', '3'], $rows->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Moves the connections' last refresh $seconds into the past. */
+    private function age(int $seconds): void
+    {
+        new Model()->db->getConnection()->getPDO()
+            ->exec("UPDATE oauth_grants SET refresh_expires = datetime(refresh_expires, '-$seconds seconds')");
+    }
+
+    /** The next refresh token, or null when $token is refused. */
+    private static function refresh(Tokens $tokens, string $client, string $token): ?string
+    {
+        try {
+            $pair = $tokens->token(['grant_type' => 'refresh_token', 'refresh_token' => $token, 'client_id' => $client], null);
+        } catch (OAuthError $e) {
+            self::assertSame('invalid_grant', $e->error);
+
+            return null;
+        }
+
+        return (string) $pair['refresh_token'];
     }
 }

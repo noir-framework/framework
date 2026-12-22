@@ -143,6 +143,10 @@ On every request:
 
 - **Hashes only.** Client secrets, codes and tokens are stored as SHA-256 hashes. Codes are single use; refresh
   tokens rotate, and of two refreshes with one token only one wins.
+- **A reused refresh token ends the connection.** If a token that was already replaced comes back, someone else has a
+  copy, and the server can't tell who is who: the account has to connect the app again. Within 30 s of the refresh the
+  token is only refused, since an app may refresh twice at once. A project's own `Store` needs `EndsReused` for it.
+- **Expired connections** are deleted when a new one is made.
 - **Credentials.** Tokens are accepted in the Authorization header only, never in the URL.
 - **Metadata documents** (a client_id that is an https URL) are fetched without redirects, within 5 s and 5 KB, and
   only from a public address. The address is resolved and pinned, so DNS rebinding can't reach inside. Only public

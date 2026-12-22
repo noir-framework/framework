@@ -6,7 +6,7 @@ namespace Noirapi\Lib\Mcp\OAuth;
 
 /**
  * Where the authorization server keeps apps, codes and connections. Secrets, codes and tokens arrive and are kept as
- * SHA-256 hashes only. PdoStore keeps them in SQL (schema.mysql.sql); MemoryStore in memory (tests, development).
+ * hashes only (SHA-256; 64 hex digits). PdoStore keeps them in SQL (schema.mysql.sql); MemoryStore in memory (tests, development).
  */
 interface Store
 {
@@ -47,7 +47,7 @@ interface Store
 
     /**
      * A new connection with its first token pair, and the consent page's data (kept for the connection's life, across
-     * refresh-token rotation; Grant::$data).
+     * refresh-token rotation; Grant::$data). Expired connections, of any account, may be deleted here.
      *
      * @param array<array-key, mixed> $data
      */

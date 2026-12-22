@@ -68,6 +68,7 @@ final readonly class Tokens
             throw new OAuthError('invalid_request', 'token is required');
         }
         $this->store->revoke(hash('sha256', $field('token')), $client->id);
+        $this->store->revoke(RefreshToken::hash($field('token')), $client->id);
     }
 
     /**
@@ -172,7 +173,7 @@ final readonly class Tokens
             throw new OAuthError('invalid_grant', 'The account is no longer active');
         }
         $access = bin2hex(random_bytes(32));
-        $refresh = bin2hex(random_bytes(32));
+        $refresh = RefreshToken::next();
         [$accessTtl, $refreshTtl] = $this->lifetimes($client);
         $this->store->createGrant(
             $client->id,
@@ -180,7 +181,7 @@ final readonly class Tokens
             $scope,
             $resource,
             hash('sha256', $access),
-            hash('sha256', $refresh),
+            RefreshToken::hash($refresh),
             $accessTtl,
             $refreshTtl,
             $data,
@@ -190,25 +191,30 @@ final readonly class Tokens
     }
 
     /**
+     * The next token pair. A refresh token that was already replaced means that two parties hold the connection's
+     * tokens, the app and someone who copied one, so the connection ends for both (OAuth 2.1 section 4.3.1).
+     *
      * @return array<string, mixed>
      * @throws OAuthError
      * @throws RandomException
      */
     private function refresh(Client $client, #[SensitiveParameter] string $sent): array
     {
-        $hash = hash('sha256', $sent);
-        $grant = preg_match('/^[0-9a-f]{64}$/', $sent) === 1 ? $this->store->grantByRefresh($hash) : null;
+        [$accessTtl, $refreshTtl] = $this->lifetimes($client);
+        [$grant, $hash] = RefreshToken::find($this->store, $sent);
+        if ($grant === null) {
+            RefreshToken::endReused($this->store, $sent, $client->id, $refreshTtl);
+        }
         if ($grant === null || $grant->clientId !== $client->id || ! ($this->allowed)($grant->subject)) {
             throw new OAuthError('invalid_grant', 'The refresh token is unknown, expired or revoked');
         }
         $access = bin2hex(random_bytes(32));
-        $refresh = bin2hex(random_bytes(32));
-        [$accessTtl, $refreshTtl] = $this->lifetimes($client);
+        $refresh = RefreshToken::next($sent);
         $rotated = $this->store->rotate(
             $grant->id,
             $hash,
             hash('sha256', $access),
-            hash('sha256', $refresh),
+            RefreshToken::hash($refresh),
             $accessTtl,
             $refreshTtl,
         );

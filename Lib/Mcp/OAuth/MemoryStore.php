@@ -13,7 +13,7 @@ use Random\RandomException;
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the Store interface's methods
  */
-final class MemoryStore implements Store, HasDeviceStore
+final class MemoryStore implements Store, HasDeviceStore, EndsReused
 {
     /** @var array<string, Client> by client_id */
     private array $clients = [];
@@ -108,6 +108,8 @@ final class MemoryStore implements Store, HasDeviceStore
         int $refreshTtl,
         array $data = [],
     ): void {
+        $now = time();
+        $this->grants = array_filter($this->grants, static fn (array $entry): bool => $entry['refresh_expires'] >= $now);
         $id = $this->nextId++;
         $name = '';
         $key = '';
@@ -229,5 +231,20 @@ final class MemoryStore implements Store, HasDeviceStore
                 unset($this->grants[$id]);
             }
         }
+    }
+
+    #[Override]
+    public function endReused(string $family, int $clientId, int $expiresBefore): bool
+    {
+        foreach ($this->grants as $id => $entry) {
+            $same = $entry['grant']->clientId === $clientId && str_starts_with($entry['refresh'], $family);
+            if ($same && $entry['refresh_expires'] < $expiresBefore) {
+                unset($this->grants[$id]);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 }

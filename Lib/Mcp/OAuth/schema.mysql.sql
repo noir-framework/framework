@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS `oauth_grants` (
     `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated',
     `access_hash` char(64) NOT NULL,
     `access_expires` datetime NOT NULL COMMENT 'UTC',
-    `refresh_hash` char(64) NOT NULL,
+    `refresh_hash` char(64) NOT NULL COMMENT 'starts the same for all tokens of the connection',
     `refresh_expires` datetime NOT NULL COMMENT 'UTC',
     `created_at` datetime NOT NULL COMMENT 'UTC',
     `used_at` datetime DEFAULT NULL COMMENT 'UTC, the last MCP call',
@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS `oauth_grants` (
     UNIQUE KEY `access` (`access_hash`),
     UNIQUE KEY `refresh` (`refresh_hash`),
     KEY `user` (`user_id`),
-    KEY `client` (`client_id`)
+    KEY `client` (`client_id`),
+    KEY `refresh_expires` (`refresh_expires`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `oauth_devices` (
@@ -94,3 +95,5 @@ ALTER TABLE `oauth_grants` ADD COLUMN IF NOT EXISTS `data` text DEFAULT NULL AFT
 -- Tables created before 2.10 (a varchar(255) resource: one URL):
 ALTER TABLE `oauth_codes` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';
 ALTER TABLE `oauth_grants` MODIFY `resource` varchar(1000) NOT NULL COMMENT 'resource URLs, space-separated';
+-- Tables created before 2.16 (expired connections are deleted by this date):
+ALTER TABLE `oauth_grants` ADD KEY IF NOT EXISTS `refresh_expires` (`refresh_expires`);
