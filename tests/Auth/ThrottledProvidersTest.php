@@ -74,7 +74,7 @@ final class ThrottledProvidersTest extends TestCase
 
     public function testThrottledPerEmailAndAddress(): void
     {
-        Config::set('rate_limits', ['login' => ['limit' => 2, 'per' => 60]]);
+        Config::set('rate_limits', ['login' => ['limit' => 2, 'per' => 86400]]);
         $provider = self::passwords();
 
         $provider->verifyThrottled('ann@b.test', 'x', '1.1.1.1');
@@ -88,7 +88,7 @@ final class ThrottledProvidersTest extends TestCase
 
     public function testPasswordThrottledPerIp(): void
     {
-        Config::set('rate_limits', ['login' => ['limit' => 2, 'per' => 60]]);
+        Config::set('rate_limits', ['login' => ['limit' => 2, 'per' => 86400]]);
         $provider = self::passwords();
 
         $provider->verifyThrottled('a@b.test', 'x', '1.1.1.1');
@@ -132,11 +132,40 @@ final class ThrottledProvidersTest extends TestCase
         self::assertFalse($provider->verify($secret, '000000') && $code !== '000000');
         self::assertStringStartsWith('data:image/', $provider->getQRCodeUri('ann@b.test', $secret));
 
-        Config::set('rate_limits', ['totp' => ['limit' => 1, 'per' => 60]]);
+        Config::set('rate_limits', ['totp' => ['limit' => 1, 'per' => 86400]]);
         RateLimit::reset();
         self::assertTrue($provider->verifyThrottled($secret, $code, 'user:1'));
 
         $this->expectException(TooManyRequestsException::class);
         $provider->verifyThrottled($secret, $code, 'user:1');
+    }
+
+    public function testATotpCodeWorksOnce(): void
+    {
+        Config::set('rate_limits', ['totp' => ['limit' => 20, 'per' => 60]]);
+        $totp = new TotpProvider('App');
+        $tfa = new TwoFactorAuth(new BaconQrCodeProvider(format: 'svg'), 'App');
+        $secret = $totp->createSecret();
+        $now = time();
+
+        $step = $totp->verifyOnce($secret, $tfa->getCode($secret, $now), 'user:1', null);
+        self::assertNotNull($step);
+        self::assertEqualsWithDelta(intdiv($now, 30), $step, 1);
+        self::assertTrue($totp->verify($secret, $tfa->getCode($secret, $now)), 'verify() keeps no state');
+        self::assertNull($totp->verifyOnce($secret, $tfa->getCode($secret, $now), 'user:1', $step), 'used');
+        self::assertNull($totp->verifyOnce($secret, $tfa->getCode($secret, $now - 30), 'user:1', $step), 'older');
+        self::assertSame($step + 1, $totp->verifyOnce($secret, $tfa->getCode($secret, $now + 30), 'user:1', $step));
+        self::assertNull($totp->verifyOnce($secret, 'wrong', 'user:1', null));
+    }
+
+    public function testVerifyOnceIsRateLimited(): void
+    {
+        Config::set('rate_limits', ['totp' => ['limit' => 1, 'per' => 86400]]);
+        $totp = new TotpProvider('App');
+        $secret = $totp->createSecret();
+        $totp->verifyOnce($secret, 'wrong', 'user:1', null);
+
+        $this->expectException(TooManyRequestsException::class);
+        $totp->verifyOnce($secret, 'wrong', 'user:1', null);
     }
 }

@@ -24,8 +24,8 @@ use RobThree\Auth\TwoFactorAuthException;
  *   $secret = $totp->createSecret();
  *   $qrUri  = $totp->getQRCodeUri($user->email, $secret);
  *
- *   // Verify a submitted code
- *   $ok = $totp->verify($storedSecret, $submittedCode);
+ *   // Verify a submitted code, once (null: wrong or used); store the answer with the user
+ *   $step = $totp->verifyOnce($storedSecret, $submittedCode, 'user:' . $user->id, $user->totp_step);
  *
  * Window guidelines (each unit = 30 s):
  *   Login verification  → window = 2  (±1 min, tight)
@@ -130,5 +130,30 @@ class TotpProvider implements AuthProviderInterface
         RateLimit::for('totp')->check($key);
 
         return $this->verify($storedSecret, $code, $window);
+    }
+
+    /**
+     * verifyThrottled(), accepting each code once. A code stays valid for the whole window (some minutes), so someone
+     * who saw it typed could use it too. The provider keeps nothing: store the time step it answers with the account
+     * and pass it as $lastStep the next time. A code of that step or an older one is refused.
+     *
+     * @param ?int $lastStep the step of the account's last accepted code, null when there is none
+     * @return ?int the code's time step, or null when the code is wrong or was used
+     * @throws TooManyRequestsException
+     * @throws ConfigException
+     */
+    public function verifyOnce(
+        string $storedSecret,
+        string $code,
+        string $key,
+        ?int $lastStep,
+        int $window = 2,
+    ): ?int {
+        RateLimit::for('totp')->check($key);
+
+        $step = 0;
+        $matches = $this->tfa->verifyCode($storedSecret, $code, $window, null, $step);
+
+        return $matches && $step > ($lastStep ?? 0) ? $step : null;
     }
 }

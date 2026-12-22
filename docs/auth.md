@@ -129,11 +129,18 @@ $totp = $auth->getTotpProvider();
 $secret = $totp->createSecret();                               // store in the users table
 $qr     = $totp->getQRCodeUri($user->email, $secret);          // <img src="{$qr}">
 
-$ok = $totp->verifyThrottled($user->totp_secret, $code, 'user:' . $user->id);
+$step = $totp->verifyOnce($user->totp_secret, $code, 'user:' . $user->id, $user->totp_step);
+if ($step === null || ! $users->useTotpStep($user->id, $step)) { /* wrong or already used */ }
 ```
 
-`verifyThrottled()` applies the `totp` limit per key; brute-forcing a 6-digit code is
-otherwise feasible. QR codes are rendered locally (bacon/bacon-qr-code), so the secret never
+A code stays valid for some minutes (`$window`), so someone who saw it typed could sign in with it too. `verifyOnce()`
+answers the time step of the code; store it with the user (`totp_step INT UNSIGNED NULL`), and that code and older ones
+are refused. Store it with a condition, so of two requests with one code only one gets in: `useTotpStep()` runs
+`UPDATE users SET totp_step = :step WHERE id = :id AND (totp_step IS NULL OR totp_step < :step)` and answers whether it
+changed a row. Clear the column when the user sets up a new secret.
+
+`verifyThrottled()` is the same without the once: it answers true or false. Both apply the `totp` limit per key;
+brute-forcing a 6-digit code is otherwise feasible. QR codes are rendered locally (bacon/bacon-qr-code), so the secret never
 leaves the server.
 
 ## OAuth (GitHub, Google)
