@@ -1,0 +1,20 @@
+# The development tools are pinned to exact versions in composer.json. Dependabot raises the pins: one pull request a
+# week for all of them together, which CI tests. Runtime dependencies are ranges and stay out of it.
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+    allow:
+      - dependency-type: development
+    # a new exact version, not "2.4.1 || 2.5.0" (the default for a library)
+    versioning-strategy: increase
+    groups:
+      dev-tools:
+        patterns: ['*']
+    commit-message:
+      prefix: build
+      include: scope
