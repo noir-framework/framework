@@ -1,3 +1,13 @@
+# Upgrading to noirapi/framework 2.16.1
+
+No code changes are needed, but these fixes change what some apps see. Check:
+
+- **`Expect2::Recaptcha()` now refuses tokens that Google refuses.** It accepted any text before. If a form stops working,
+  its site key and `secret` do not belong together.
+- **`latte-check` reads templates at any depth** under `app/views`, so with `--strict` it may report ones it never looked at.
+- **SQLite with `dialect: mariadb`** answers more expressions as MariaDB does (CHANGELOG.md). A test that expected one of the
+  old answers needs the new one.
+
 # Upgrading to noirapi/framework 2.16
 
 No code changes are needed.

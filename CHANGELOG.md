@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.16.1 (2026-12-22)
+
+Fixes from a review of the parts the 2.15.1 review left out.
+
+Security:
+
+- **`Expect2::Recaptcha()` accepted every token.** It looked whether Google's answer has a `success` field, and the answer
+  to a refused token has one too: `false`. Any text in the field passed. A form that relies on it was not protected.
+
+Fixes:
+
+- `Expect2::Ip()`, `Url()`, `Json()` and `Recaptcha()` answered a TypeError (a 500) when a form sent the field as an array;
+  they now report an invalid value. `Numeric()` and `Port` refuse a number too long for an integer instead of turning it
+  into the largest one.
+- SQLite as MariaDB (docs/sqlite-mariadb.md), all wrong answers without an error:
+  - `?` placeholders in `INTERVAL ? DAY + ?` and in `GROUP_CONCAT()` with an `ORDER BY` or `SEPARATOR` got each other's
+    values, as the rewritten SQL had them in another order;
+  - with two databases open, `SUM()` of the same query took the first one's DECIMAL scale;
+  - `SUM()` and `AVG()` of a column with many decimals (`DECIMAL(30,18)`) lost them all;
+  - `JSON_CONTAINS('["1"]', '1')` was true: a text equalled the number it looks like;
+  - `LIKE` matched a text with a line end after it, and could miss a match in a long text;
+  - a text as an interval (every PDO placeholder is one) was rounded where MariaDB cuts it off: `INTERVAL '1.5' DAY` is
+    one day. A text without a number is 0, not NULL, and seconds, `ADDTIME()`, `SEC_TO_TIME()`, `MAKETIME()` and
+    `FROM_UNIXTIME()` give a text's fraction all 6 digits;
+  - `STR_TO_DATE()` gave NULL for a text longer or shorter than its format (`'2026-01-05 10:20'` with `%Y-%m-%d`). `%D`
+    and `%j` work, and `%Y` reads two digits as a short year;
+  - `UNIX_TIMESTAMP()` and `FROM_UNIXTIME()` answered past 2106-02-07 06:28:15 UTC, where MariaDB has NULL;
+  - JSON: `$[0]` of anything but an array is the value itself; `JSON_EXTRACT()` with several paths lists the values in the
+    document's order; `JSON_CONTAINS()` is 0, not NULL, when nothing is at the path, and `{}` no longer equals `[]`;
+    `JSON_ARRAY_APPEND()` at a missing path and `JSON_REMOVE(doc, '$')` give NULL;
+  - `FROM_UNIXTIME(1.9999999)` was `…01.100000`; digits past the sixth are cut off;
+  - `UPPER('ß')` stays `ß`.
+- `SUM(x) OVER (…)` and the other aggregates as window functions work in that dialect; they were an error.
+- `latte-check` looked only one folder deep under `app/views`, so templates below that were never checked. **With
+  `--strict` an app may now see findings in them.**
+- `latte-check` no longer warns about correct templates: `{varType}` with spaces or braces (`array<string, int>`,
+  `array{id: int}`), `{foreach $a as [$x, $y]}`, `{do $x = 1}`, `{include '_row.latte', item: $x}`, `{include file …}` and
+  `../` paths, `display($data)` with a variable or a spread, `addParam()` in the controller itself, and
+  `setTemplate('name', 'other')`.
+- `noirapi crawl` follows `?page=2` and `../` links to the right page.
+
 ## 2.16.0 (2026-12-22)
 
 - **A reused refresh token ends its connection.** When a refresh token that was already replaced came back, it was
