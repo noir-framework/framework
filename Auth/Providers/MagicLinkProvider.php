@@ -176,7 +176,7 @@ readonly class MagicLinkProvider implements AuthProviderInterface
     /**
      * Emails the sign-in link for an already issued token.
      *
-     * @throws RuntimeException | TransportExceptionInterface
+     * @throws RuntimeException | TransportExceptionInterface when the mail server did not take it
      * @noinspection PhpUnused
      */
     public function sendEmail(
@@ -186,13 +186,17 @@ readonly class MagicLinkProvider implements AuthProviderInterface
         int $ttlMinutes = 15,
     ): void {
         $mail = new Mail($this->mailDsn);
-        $mail->new($this->mailFrom, $toEmail, 'Your sign-in link')
+        $sent = $mail->new($this->mailFrom, $toEmail, 'Your sign-in link')
             ->setTemplate('magic-link', [
                 'name'       => $toName,
                 'magicUrl'   => $this->url($token),
                 'ttlMinutes' => $ttlMinutes,
             ])
             ->send();
+
+        if (! $sent) {
+            throw new RuntimeException('Could not send the sign-in email: ' . $mail->getError());
+        }
     }
 
     /**

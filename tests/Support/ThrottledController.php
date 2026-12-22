@@ -11,7 +11,7 @@ use Noirapi\Lib\Response;
 /**
  * Rate-limited actions for RateLimitTest.
  */
-final class ThrottledController extends Controller
+class ThrottledController extends Controller
 {
     #[RateLimited('api')]
     public function limited(): Response

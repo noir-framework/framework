@@ -30,6 +30,8 @@ final class ViewTest extends TestCase
             'app/views/items/script.latte' => '<script {nonce}>go()</script>',
             'app/views/items/flash.latte' => '{if $message}{$message->message}{/if}',
             'app/views/items/alert.latte' => '<p {nonce}>page</p>{message}',
+            'app/views/userProfile/index.latte' => 'profile',
+            'app/layouts/titled.latte' => '<title>{title}</title>',
             'app/layouts/main.latte' => '<main>{include $template}</main>',
         ]);
     }
@@ -135,5 +137,31 @@ final class ViewTest extends TestCase
     public function testPrint(): void
     {
         self::assertSame('<main><p>y</p></main>', self::view('show')->print('main', 'show', ['name' => 'y']));
+    }
+
+    public function testTitleIsEscaped(): void
+    {
+        $view = self::view('show')->setLayout('titled');
+        $view->layout->setTitle('</title><script>alert(1)</script> A &ndash; "B" & C');
+
+        self::assertSame(
+            '<title>&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt; A &ndash; &quot;B&quot; &amp; C</title>',
+            $view->display(['name' => 'x'])->getBody(),
+        );
+    }
+
+    public function testTemplateExistsInACamelCaseFolder(): void
+    {
+        $view = self::view('show');
+
+        self::assertTrue($view->templateExists('index', 'UserProfile'));
+        self::assertStringEndsWith('/userProfile/index.latte', (string) $view->setTemplate('index', 'UserProfile')->getTemplate());
+    }
+
+    public function testAddUrlVarEncodes(): void
+    {
+        self::view('show');
+        self::assertSame('?q=a%26b%3Dc%23d', View::addUrlVar('q', 'a&b=c#d'));
+        self::assertSame('?page=2', View::addUrlVar('page', 2));
     }
 }

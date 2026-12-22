@@ -60,6 +60,12 @@ final class TestController extends Controller
         return $this->response->setBody($color->value);
     }
 
+    #[AutoWire([self::class, 'unused'])]
+    public function priority(Priority $priority): Response
+    {
+        return $this->response->setBody($priority->name);
+    }
+
     public static function unused(mixed $value): mixed
     {
         return $value;

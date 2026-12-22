@@ -10,6 +10,7 @@ use Noirapi\Lib\RateLimit\RateLimit;
 use Noirapi\Lib\Response;
 use Noirapi\Lib\Route;
 use Noirapi\Tests\Support\FakeAppRoute;
+use Noirapi\Tests\Support\ThrottledChildController;
 use Noirapi\Tests\Support\ThrottledController;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
@@ -48,5 +49,18 @@ final class RateLimitRouteTest extends TestCase
         $json = Route::fromGlobals($server + ['HTTP_ACCEPT' => 'application/json'], [], [], [], [])->serve();
         self::assertSame(Response::TYPE_JSON, $json->getContentType());
         self::assertSame('rate_limit', $json->getRawBody()['error']);
+    }
+
+    public function testLimitCoversInheritedActions(): void
+    {
+        Config::set('rate_limiter', ['storage' => 'memory']);
+        Config::set('rate_limits', ['api' => ['limit' => 5, 'per' => 60], 'child' => ['limit' => 1, 'per' => 60]]);
+        FakeAppRoute::$routes = static function (RouteCollector $routes): void {
+            $routes->get('/inherited', [ThrottledChildController::class, 'limited']);
+        };
+        $server = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/inherited', 'REMOTE_ADDR' => '10.0.0.1'];
+
+        self::assertSame(200, Route::fromGlobals($server, [], [], [], [])->serve()->getStatus());
+        self::assertSame(429, Route::fromGlobals($server, [], [], [], [])->serve()->getStatus());
     }
 }

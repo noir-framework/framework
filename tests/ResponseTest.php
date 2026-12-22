@@ -148,4 +148,35 @@ final class ResponseTest extends TestCase
         $this->expectException(RuntimeException::class);
         new Response()->sendFile('/nonexistent/file');
     }
+
+    public function testTextNamedLikeAFunction(): void
+    {
+        self::assertSame('date', new Response()->setBody('date')->getBody());
+        self::assertSame(['DateTime', 'format'], new Response()->setBody(['DateTime', 'format'])->getRawBody());
+
+        $this->expectException(RuntimeException::class);
+        new Response()->setBody(static fn (): string => 'x');
+    }
+
+    public function testEmptyCsv(): void
+    {
+        self::assertSame("\xEF\xBB\xBF", new Response()->setContentType(Response::TYPE_CSV)->setBody([])->getBody());
+
+        $response = new Response()->setContentType(Response::TYPE_CSV)->setBody([]);
+        $response->csv_utf8_bom = '';
+        self::assertSame('', $response->getBody());
+    }
+
+    public function testXmlValues(): void
+    {
+        $xml = new Response()->setContentType(Response::TYPE_XML)->setBody([
+            'id' => 5, 'name' => 'Tom & <Co>', 'ok' => false, 'none' => null, 'tag' => ['a', 'b'], 'row' => [['id' => 1], ['id' => 2]],
+        ])->getBody();
+
+        self::assertStringContainsString(
+            '<id>5</id><name>Tom &amp; &lt;Co&gt;</name><ok>false</ok><none/><tag>a</tag><tag>b</tag>'
+                . '<row><id>1</id></row><row><id>2</id></row>',
+            str_replace('<none></none>', '<none/>', $xml),
+        );
+    }
 }

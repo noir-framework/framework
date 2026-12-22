@@ -35,6 +35,7 @@ use function strlen;
  * the request lifecycle, model resolution, view rendering, and auth/session
  * handling, so touching most of the framework's public surface is its job.
  * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") same rationale as above.
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") the redirects, statuses and access checks app controllers call.
  */
 class Controller
 {
@@ -143,18 +144,47 @@ class Controller
             $location = $this->referer();
         }
 
-        if (! $skip_lang && $this->request->language !== null && str_starts_with($location, '/')) {
-            if ($location === '/') {
-                $location = '/' . $this->request->language;
-            }
-            if ($location !== '/' . $this->request->language) {
-                $location = '/' . $this->request->language . $location;
-            }
+        return $this->response->withStatus($status)
+            ->withLocation($skip_lang ? $location : $this->withLanguage($location));
+    }
 
-            return $this->response->withStatus($status)->withLocation($location);
+    /**
+     * Back to the referring page of this site, in the visitor's language: referer() as a complete location.
+     *
+     * @psalm-suppress MissingPureAnnotation Psalm and PHPStan disagree on the purity
+     * of Config::get(); leaving unannotated satisfies both.
+     */
+    public function refererLocation(): string
+    {
+        return $this->withLanguage($this->referer());
+    }
+
+    /**
+     * A path with the current language in front, unless it has it already.
+     *
+     * @psalm-mutation-free
+     */
+    private function withLanguage(string $location): string
+    {
+        $prefix = '/' . ($this->request->language ?? '');
+        if ($prefix === '/' || ! str_starts_with($location, '/') || $location === $prefix) {
+            return $location;
+        }
+        if (str_starts_with($location, $prefix . '/') || str_starts_with($location, $prefix . '?')) {
+            return $location;
         }
 
-        return $this->response->withStatus($status)->withLocation($location);
+        return $location === '/' ? $prefix : $prefix . $location;
+    }
+
+    /**
+     * $path as a path on this host: a browser reads one that starts with `//` or `/\` as another host's URL.
+     *
+     * @psalm-pure
+     */
+    private static function localPath(string $path): string
+    {
+        return preg_replace('#^[/\\\\]{2,}#', '/', $path) ?? '/';
     }
 
     /**
@@ -226,10 +256,10 @@ class Controller
             try {
                 if ($text instanceof Message) {
                     $text->message = $this->view?->translator
-                        ->translate($text->message, $translation_key, $translation_args);
+                        ->translate($text->message, $translation_key, ...$translation_args);
                 } else {
                     $text = Message::new($this->view?->translator
-                        ->translate($text, $translation_key, $translation_args), $type ?? MessageType::Danger);
+                        ->translate($text, $translation_key, ...$translation_args), $type ?? MessageType::Danger);
                 }
             } catch (Throwable) {
                 // Do nothing
@@ -286,7 +316,7 @@ class Controller
         }
 
         if (! isset($parsed['host'])) {
-            return $clean;
+            return self::localPath($clean);
         }
 
         if ($this->isOwnOrigin($parsed)) {
@@ -370,11 +400,11 @@ class Controller
             if (str_starts_with($parsed['path'], '/' . $code . '/')) {
                 $path = substr($parsed['path'], strlen($code) + 1);
 
-                return $path . (! isset($parsed['query']) ? '' : '?' . ($parsed['query']));
+                return self::localPath($path) . (! isset($parsed['query']) ? '' : '?' . ($parsed['query']));
             }
         }
 
-        return ($this->request->language === null ? '' : '/' . $this->request->language) . $parsed['path'] . (! isset($parsed['query']) ? '' : '?' . ($parsed['query'])); //phpcs:ignore
+        return ($this->request->language === null ? '' : '/' . $this->request->language) . self::localPath($parsed['path']) . (! isset($parsed['query']) ? '' : '?' . ($parsed['query'])); //phpcs:ignore
     }
 
     /**
@@ -476,7 +506,7 @@ class Controller
             if ($this->request->method === 'POST') {
                 $login = $this->referer();
             } else {
-                $login = $this->request->uri;
+                $login = self::localPath($this->request->uri);
             }
 
             Session::set('return', null, $login);

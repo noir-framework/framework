@@ -26,6 +26,6 @@ class DummyTranslator implements Translator
     #[Override]
     public function translate(string $message, ?string $key = null, mixed ...$args): string
     {
-        return str_contains($message, '%s') ? sprintf($message, ...$args) : $message;
+        return $args !== [] && str_contains($message, '%s') ? sprintf($message, ...$args) : $message;
     }
 }

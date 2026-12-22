@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Mcp\OAuth;
 
 use InvalidArgumentException;
-use Noirapi\Config;
 use Noirapi\Lib\Request;
 
 /**
@@ -135,10 +134,7 @@ final readonly class OAuthConfig
      */
     public static function issuerFor(Request $request): string
     {
-        /** @var mixed $url a config value */
-        $url = Config::get('public_url');
-
-        return is_string($url) && $url !== '' ? rtrim($url, '/') : rtrim($request->baseUrl(), '/');
+        return $request->publicUrl();
     }
 
     /**

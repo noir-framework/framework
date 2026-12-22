@@ -91,6 +91,9 @@ db:
         dsn: 'cache.db'
 ```
 
+Models of one driver share a connection. A model built with parameters of its own (`new Model('mysql', $params)`) shares
+one only with models built with the same parameters.
+
 ---
 
 ## Model Class

@@ -6,6 +6,7 @@ namespace Noirapi\Lib;
 
 use BackedEnum;
 use JsonException;
+use Noirapi\Config;
 use Noirapi\Exceptions\RestException;
 use Noirapi\Lib\Http\Headers;
 use Noirapi\Lib\Http\TrustedProxies;
@@ -25,6 +26,7 @@ use function is_string;
  * independently-needed piece of request state (headers, method, uri, etc.).
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the typed input accessors
  * (int(), string(), enum(), ...) are the request's public API.
+ * @SuppressWarnings("PHPMD.ExcessivePublicCount") same rationale: fields and accessors are what apps read.
  * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") same rationale: many small accessors.
  */
 class Request
@@ -279,13 +281,26 @@ class Request
     }
 
     /**
-     * scheme://host of the current request, e.g. for absolute links in emails.
+     * scheme://host of the current request. The host is what the client sent, so don't put it in an email or anything
+     * else another person will open: publicUrl().
      *
      * @psalm-mutation-free
      */
     public function baseUrl(): string
     {
         return ($this->https ? 'https' : 'http') . '://' . $this->hostname;
+    }
+
+    /**
+     * The site's own address, for links in emails: the config's `public_url`, else baseUrl() (then list the site's
+     * hosts in `trusted_hosts`, docs/security.md). No slash at the end.
+     */
+    public function publicUrl(): string
+    {
+        /** @var mixed $url a config value */
+        $url = Config::get('public_url');
+
+        return rtrim(is_string($url) && $url !== '' ? $url : $this->baseUrl(), '/');
     }
 
     /**
@@ -308,7 +323,7 @@ class Request
     public function accepts(string $type): bool
     {
         $type = strtolower($type);
-        $wildcard = strtok($type, '/') . '/*';
+        $wildcard = explode('/', $type)[0] . '/*';
 
         foreach (explode(',', strtolower((string) $this->getHeader('Accept'))) as $range) {
             $range = trim(explode(';', $range)[0]);

@@ -14,6 +14,7 @@ use Noirapi\Lib\Security\Signer;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class MagicLinkTest extends TestCase
 {
@@ -148,5 +149,14 @@ final class MagicLinkTest extends TestCase
         self::assertNotNull($provider);
         self::assertStringStartsWith('https://app.test/login/link/', $provider->url('t'));
         self::assertNull($provider->verify($provider->issue('a@b.test', 'fp', 0), static fn (): string => 'fp', 61));
+    }
+
+    public function testAnUndeliveredMailIsAnError(): void
+    {
+        $provider = new MagicLinkProvider('smtp://127.0.0.1:1', 'no-reply@app.test', 'https://app.test');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Could not send the sign-in email');
+        $provider->sendEmail('a@b.test', 'Ann', 'token');
     }
 }

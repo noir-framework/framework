@@ -9,6 +9,7 @@ use Noirapi\Config;
 use Noirapi\Lib\Console\Command;
 use Noirapi\Lib\Console\Output;
 use Noirapi\Lib\Http\IpRange;
+use Noirapi\Lib\Http\TrustedHosts;
 use Noirapi\Lib\Http\TrustedProxies;
 use Noirapi\Lib\Security\Signer;
 use Override;
@@ -81,10 +82,26 @@ final class ConfigCheck implements Command
             'temp/ is writable' => static fn (): ?string => is_writable(Config::getTemp()) ? null : Config::getTemp() . ' is missing or not writable', //phpcs:ignore
             'logs/ is writable' => static fn (): ?string => is_writable(Config::getLogs()) ? null : Config::getLogs() . ' is missing or not writable', //phpcs:ignore
             'trusted_proxies' => self::trustedProxies(...),
+            'trusted_hosts' => self::trustedHosts(...),
             'dev_ips' => static fn (): ?string => self::ranges(Config::get('dev_ips'), 'dev_ips'),
             'app_secret_key' => self::secret(...),
             'rate_limiter' => self::rateLimiter(...),
         ];
+    }
+
+    private static function trustedHosts(): ?string
+    {
+        $list = Config::get('trusted_hosts');
+        if ($list !== null && ! is_array($list)) {
+            return 'trusted_hosts must be a list';
+        }
+        foreach ($list ?? [] as $entry) {
+            if (! TrustedHosts::valid($entry)) {
+                return 'not a host name: ' . var_export($entry, true);
+            }
+        }
+
+        return null;
     }
 
     private static function trustedProxies(): ?string

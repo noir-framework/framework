@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Noirapi\Tests;
 
+use Noirapi\Lib\Session;
 use Noirapi\Lib\Session\SessionHandlerFactory;
 use Noirapi\Lib\Session\SQLiteSessionHandler;
 use Noirapi\Tests\Support\TempApp;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Override;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -88,5 +90,50 @@ final class SessionHandlerTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         SessionHandlerFactory::create(['driver' => 'redis']);
+    }
+
+    /**
+     * session.use_strict_mode only works for a handler that can tell whether an ID exists.
+     */
+    #[RunInSeparateProcess]
+    public function testAnUnknownIdIsNotAdopted(): void
+    {
+        $handler = SessionHandlerFactory::create(['driver' => 'sqlite', 'dsn' => 'sessions.db']);
+        ini_set('session.cache_limiter', '');
+        session_set_save_handler($handler, true);
+
+        $sent = str_repeat('a', 32);
+        session_id($sent);
+        Session::start();
+        $issued = (string) session_id();
+        self::assertNotSame($sent, $issued);
+        $_SESSION['user'] = 1;
+        session_write_close();
+
+        session_id($issued);
+        Session::start();
+        self::assertSame($issued, session_id(), 'an existing session is kept');
+        self::assertSame(1, $_SESSION['user']);
+        session_write_close();
+    }
+
+    public function testValidateIdAndTimestamps(): void
+    {
+        $handler = SessionHandlerFactory::create(['driver' => 'sqlite', 'dsn' => 'sessions.db']);
+        self::assertInstanceOf(SQLiteSessionHandler::class, $handler);
+        self::assertFalse($handler->validateId('abc'));
+
+        $handler->write('abc', 'x');
+        self::assertTrue($handler->validateId('abc'));
+        self::assertSame('x', $handler->read('abc'));
+
+        self::assertTrue($handler->validateId('abc'));
+        $handler->write('abc', 'y');
+        self::assertSame('y', $handler->read('abc'), 'never what an older check read');
+
+        $pdo = new PDO('sqlite:' . $this->app->root . '/data/sessions.db');
+        $pdo->exec('UPDATE sessions SET last_activity = last_activity - 100');
+        self::assertTrue($handler->updateTimestamp('abc', 'y'));
+        self::assertGreaterThanOrEqual(time() - 5, (int) $pdo->query('SELECT last_activity FROM sessions')->fetchColumn());
     }
 }

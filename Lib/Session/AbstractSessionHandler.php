@@ -6,12 +6,16 @@ namespace Noirapi\Lib\Session;
 
 use Override;
 use SessionHandlerInterface;
+use SessionUpdateTimestampHandlerInterface;
 
 /** @psalm-api */
-abstract class AbstractSessionHandler implements SessionHandlerInterface
+abstract class AbstractSessionHandler implements SessionHandlerInterface, SessionUpdateTimestampHandlerInterface
 {
     /** Set when a session cookie arrives but the backing session was missing or expired. */
     private static bool $staleSession = false;
+
+    /** @var array{string, string}|null the session validateId() has just read, for the read() that follows it */
+    private ?array $validated = null;
 
     /**
      * @noinspection PhpUnused
@@ -42,7 +46,8 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface
     #[Override]
     public function read(string $id): string|false
     {
-        $data = $this->doRead($id);
+        $data = $this->validated !== null && $this->validated[0] === $id ? $this->validated[1] : $this->doRead($id);
+        $this->validated = null;
 
         if ($data === null && isset($_COOKIE[session_name()])) {
             // Cookie arrived but session is gone or expired — potential stolen/stale cookie.
@@ -52,15 +57,41 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface
         return $data ?? '';
     }
 
+    /**
+     * Whether the session exists. PHP asks this only of handlers that implement the interface: without it,
+     * session.use_strict_mode does nothing and any ID a visitor sends is adopted.
+     */
+    #[Override]
+    public function validateId(string $id): bool
+    {
+        $data = $this->doRead($id);
+        $this->validated = $data === null ? null : [$id, $data];
+
+        return $data !== null;
+    }
+
+    /**
+     * Called instead of write() when the data did not change (session.lazy_write): the session was still used.
+     */
+    #[Override]
+    public function updateTimestamp(string $id, string $data): bool
+    {
+        return $this->write($id, $data);
+    }
+
     #[Override]
     public function write(string $id, string $data): bool
     {
+        $this->validated = null;
+
         return $this->doWrite($id, $data);
     }
 
     #[Override]
     public function destroy(string $id): bool
     {
+        $this->validated = null;
+
         return $this->doDestroy($id);
     }
 

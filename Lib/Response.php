@@ -95,7 +95,7 @@ class Response
             $body = 'false';
         } elseif (is_resource($body)) {
             throw new RuntimeException('Invalid body type: resource');
-        } elseif (is_callable($body)) {
+        } elseif (is_object($body) && is_callable($body)) {
             throw new RuntimeException('Invalid body type: callable');
         }
 
@@ -562,8 +562,9 @@ class Response
             throw new RuntimeException('Unable to open php://temp for CSV generation');
         }
 
-        if ($this->csv_header) {
-            fputcsv($buffer, array_keys(current((array)$data)), $this->csv_separator, $this->csv_enclosure, $this->csv_escape); //phpcs:ignore
+        $first = current((array)$data);
+        if ($this->csv_header && $first !== false) {
+            fputcsv($buffer, array_keys((array)$first), $this->csv_separator, $this->csv_enclosure, $this->csv_escape); //phpcs:ignore
         }
 
         foreach ($data as $key => $row) {
@@ -588,16 +589,14 @@ class Response
 
         $csv .= stream_get_contents($buffer);
 
-        if (empty($csv)) {
-            throw new RuntimeException('no csv data found');
-        }
-
         fclose($buffer);
 
         return $csv;
     }
 
     /**
+     * A list becomes one element per entry, named by its key (`item` when it has none).
+     *
      * @param array $array
      * @param SimpleXMLElement|null $xml
      * @return SimpleXMLElement
@@ -608,12 +607,27 @@ class Response
         $xml ?? ($xml = new SimpleXMLElement($this->xml_root));
 
         foreach ($array as $k => $v) {
-            is_array($v)
-                ? $this->array2xml($v, $xml->addChild($k))
-                : $xml->addChild($k, $v);
+            $name = is_int($k) ? 'item' : $k;
+            foreach (is_array($v) && $v !== [] && array_is_list($v) ? $v : [$v] as $value) {
+                is_array($value)
+                    ? $this->array2xml($value, $xml->addChild($name))
+                    : $xml->addChild($name, self::xmlText($value));
+            }
         }
 
         return $xml;
+    }
+
+    /**
+     * A value as the text of an element: addChild() reads entities, so `&` must be one.
+     *
+     * @psalm-pure
+     */
+    private static function xmlText(mixed $value): string
+    {
+        $text = is_bool($value) ? var_export($value, true) : (string) $value;
+
+        return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     /**

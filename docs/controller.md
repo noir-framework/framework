@@ -283,6 +283,9 @@ A referer is on the same domain when its host (case-insensitive) and port match 
 matches `http://localhost:8000/form`, and `example.com` matches `https://example.com/form`. The scheme is not compared:
 the result is a path on this host either way.
 
+With `languages`, `referer()` leaves a language prefix out and `forward()` adds the visitor's. To redirect without
+`forward()` (a `LoginException`), use `refererLocation()`, which has it.
+
 ---
 
 ## ACL Checks

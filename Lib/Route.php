@@ -29,12 +29,14 @@ use Noirapi\Lib\Attributes\AutoWire;
 use Noirapi\Lib\Attributes\NotFound;
 use Noirapi\Lib\Attributes\RateLimited;
 use Noirapi\Lib\Attributes\SkipCsrf;
+use Noirapi\Lib\Http\TrustedHosts;
 use Noirapi\Lib\RateLimit\RateLimit;
 use Noirapi\Lib\Routing\Url;
 use Noirapi\Lib\Security\Csrf;
 use Noirapi\Lib\Security\SecurityHeaders;
 use Noirapi\Lib\Tracy\GenericPanel;
 use ReflectionClass;
+use ReflectionEnum;
 use ReflectionException;
 use ReflectionMethod;
 use ReflectionParameter;
@@ -127,7 +129,11 @@ class Route
         $this->response = new Response();
         SecurityHeaders::reset();
 
-        $this->dispatch($dev);
+        if (TrustedHosts::fromConfig()->allows($this->request->hostname)) {
+            $this->dispatch($dev);
+        } else {
+            $this->response->withStatus(400)->setContentType(Response::TYPE_TEXT)->setBody('Unknown host');
+        }
 
         if (SecurityHeaders::enabled()) {
             SecurityHeaders::apply($this->response, $this->request->https);
@@ -243,12 +249,16 @@ class Route
         $detector = Config::get('language_detector');
         if ($detector !== null && class_exists($detector)) {
             $detected = new $detector()->detect($this->request->clientIp);
-            if (! isset($languages[$detected])) {
+            if ($detected !== null && ! isset($languages[$detected])) {
                 $detected = null;
             }
         }
 
-        $this->redirect('/' . ($detected ?? Config::get('default_language') ?? 'en') . $uri, 307);
+        // only a configured language: any other prefix would be redirected again, without end
+        $default = Config::get('default_language') ?? 'en';
+        $language = $detected ?? (isset($languages[$default]) ? $default : array_key_first($languages));
+
+        $this->redirect('/' . $language . $uri, 307);
 
         if ($dev) {
             self::handleRouteUrlDebugBar($this->request, $this->response, $this->server);
@@ -274,7 +284,7 @@ class Route
             $reflection = new ReflectionMethod($controller, $method);
 
             $this->verifyCsrf($controller, $reflection);
-            $this->applyRateLimits($reflection);
+            $this->applyRateLimits($controller, $reflection);
 
             $realArgs = [];
             if (count($reflection->getAttributes()) > 0) {
@@ -356,27 +366,38 @@ class Route
 
         $controller->message('Your session expired, please try again', MessageType::Warning);
 
-        throw new LoginException($controller->referer(), 302);
+        throw new LoginException($controller->refererLocation(), 302);
     }
 
     /**
      * Enforces #[RateLimited] on the action and its controller, adding the X-RateLimit-*
-     * headers of the last limit checked.
+     * headers of the last limit checked. For an inherited action, the limits of the controller that was routed to
+     * and of its parents up to the class with the action all apply, each once.
      *
+     * @param Controller $controller
      * @param ReflectionMethod $reflection
      * @return void
      * @throws TooManyRequestsException
      * @throws ConfigException
      */
-    private function applyRateLimits(ReflectionMethod $reflection): void
+    private function applyRateLimits(Controller $controller, ReflectionMethod $reflection): void
     {
-        $attributes = [
-            ...$reflection->getDeclaringClass()->getAttributes(RateLimited::class),
-            ...$reflection->getAttributes(RateLimited::class),
-        ];
+        $limits = [];
+        $class = new ReflectionClass($controller);
+        do {
+            foreach ($class->getAttributes(RateLimited::class) as $attribute) {
+                $limit = $attribute->newInstance();
+                $limits[$limit->name . '|' . $limit->key] ??= $limit;
+            }
+            $declaring = $class->name === $reflection->class;
+            $class = $class->getParentClass();
+        } while (! $declaring && $class !== false);
 
-        foreach ($attributes as $attribute) {
-            $limit = $attribute->newInstance();
+        foreach ($reflection->getAttributes(RateLimited::class) as $attribute) {
+            $limits[] = $attribute->newInstance();
+        }
+
+        foreach ($limits as $limit) {
             $key = match ($limit->key) {
                 RateLimited::KEY_ROUTE => $this->request->clientIp . '|' . $reflection->class . '::' . $reflection->name,
                 RateLimited::KEY_SESSION => (session_id() ?: $this->request->clientIp),
@@ -509,7 +530,9 @@ class Route
     ): array {
         if ($typeReflection->isEnum() && $typeReflection->implementsInterface(BackedEnum::class)) {
             /** @noinspection PhpUndefinedMethodInspection */
-            $result = $type::tryFrom($value);
+            $isInt = (string) new ReflectionEnum($type)->getBackingType() === 'int';
+            $backing = $isInt ? filter_var($value, FILTER_VALIDATE_INT) : $value;
+            $result = $backing === false ? null : $type::tryFrom($backing);
 
             return $result === null ? ['status' => 'not_found'] : ['status' => 'ok', 'value' => $result];
         }
@@ -555,7 +578,7 @@ class Route
     {
         $controller->message($message !== null ? $message->message : 'Not Found', 'danger'); //phpcs:ignore
         $this->response->withStatus($message !== null ? $message->status : 302)
-            ->withLocation($controller->referer());
+            ->withLocation($controller->refererLocation());
     }
 
     /**

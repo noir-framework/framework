@@ -40,6 +40,8 @@ class Model
     /** @var array<string, \PDO&LoggedPdo> */
     protected static array $pdo = [];
     private array $params;
+    /** the key of this model's shared connection in $pdo: the driver, or driver#hash for parameters of its own */
+    private readonly string $pool;
 
     /**
      * @param string|null $driver
@@ -59,6 +61,10 @@ class Model
         } else {
             $this->params = $params;
         }
+
+        $this->pool = $this->params === ($drivers[$this->driver] ?? null)
+            ? $this->driver
+            : $this->driver . '#' . hash('xxh128', serialize($this->params));
 
         if (
             str_starts_with($this->driver, 'sqlite') && (! Utils::isAbsolutePath($this->params['dsn']) &&
@@ -92,7 +98,7 @@ class Model
     /**
      * Connects right away instead of on first use of $db. With $new = true it opens
      * a dedicated connection (e.g. to reconnect after the server went away);
-     * otherwise it (re)attaches to the pooled one for this driver.
+     * otherwise it (re)attaches to the pooled one for this driver and these parameters.
      *
      * @param bool $new
      * @return void
@@ -112,11 +118,11 @@ class Model
             $pdo = $this->newPdo();
             $idx = count(self::$pdo) + 1;
             self::$pdo["$this->driver:$idx"] = $pdo;
-        } elseif (! isset(self::$pdo[$this->driver])) {
+        } elseif (! isset(self::$pdo[$this->pool])) {
             $pdo = $this->newPdo();
-            self::$pdo[$this->driver] = $pdo;
+            self::$pdo[$this->pool] = $pdo;
         } else {
-            $pdo = self::$pdo[$this->driver];
+            $pdo = self::$pdo[$this->pool];
         }
 
         // a SQLite connection in the MariaDB dialect gets the MySQL query compiler (docs/sqlite-mariadb.md)
@@ -151,7 +157,7 @@ class Model
      */
     public function clear(): void
     {
-        unset(self::$pdo[$this->driver]);
+        unset(self::$pdo[$this->pool]);
     }
 
     /**

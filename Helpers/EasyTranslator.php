@@ -142,7 +142,7 @@ class EasyTranslator implements Translator
      */
     private function formatResult(string $message, string $value, array $args): string
     {
-        return str_contains($message, '%s') ? sprintf($value, ...$args) : $value;
+        return $args !== [] && str_contains($message, '%s') ? sprintf($value, ...$args) : $value;
     }
 
     /**

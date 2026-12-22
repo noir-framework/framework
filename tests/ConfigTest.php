@@ -81,4 +81,22 @@ final class ConfigTest extends TestCase
             $app->remove();
         }
     }
+
+    public function testDottedGetStaysInItsSection(): void
+    {
+        Config::set('cookie', ['name' => 'root']);
+        Config::set('test_tree', ['cookie' => null, 'off' => false, 'zero' => 0, 'text' => '', 'word' => 'abc']);
+
+        try {
+            self::assertNull(Config::get('session.cookie'), 'a missing section is not the root');
+            self::assertNull(Config::get('test_tree.cookie.name'));
+            self::assertNull(Config::get('test_tree.word.0'), 'a string is not a section');
+            self::assertFalse(Config::get('test_tree.off', true));
+            self::assertSame(0, Config::get('test_tree.zero', 5));
+            self::assertSame('d', Config::get('test_tree.text', 'd'));
+        } finally {
+            Config::set('cookie', null);
+            Config::set('test_tree', null);
+        }
+    }
 }

@@ -32,6 +32,7 @@ final class RouteTest extends TestCase
             $routes->get('/login-code/{code}', [TestController::class, 'loginCode']);
             $routes->get('/teapot', [TestController::class, 'teapot']);
             $routes->get('/color/{color}', [TestController::class, 'color']);
+            $routes->get('/priority/{priority}', [TestController::class, 'priority']);
         };
     }
 
@@ -41,6 +42,7 @@ final class RouteTest extends TestCase
         FakeAppRoute::$routes = null;
         Config::set('languages', null);
         Config::set('default_language', null);
+        Config::set('trusted_hosts', null);
         $_SESSION = [];
     }
 
@@ -162,5 +164,37 @@ final class RouteTest extends TestCase
 
         self::assertSame('1.2.3.4', $route->getRequest()->clientIp);
         self::assertTrue(TrustedProxies::fromConfig()->isTrusted('10.0.0.1'));
+    }
+
+    public function testAutoWiresAnIntBackedEnum(): void
+    {
+        self::assertSame('High', self::serve('GET', '/priority/5')->getBody());
+        self::assertSame(302, self::serve('GET', '/priority/7')->getStatus());
+        self::assertSame(302, self::serve('GET', '/priority/high')->getStatus());
+    }
+
+    public function testLanguageRedirectNeedsALanguage(): void
+    {
+        Config::set('languages', ['bg' => 'Български', 'de' => 'Deutsch']);
+        self::assertSame('/bg/x', self::serve('GET', '/x')->getLocation(), 'en is not configured');
+
+        Config::set('default_language', 'fr');
+        self::assertSame('/bg/x', self::serve('GET', '/x')->getLocation());
+
+        Config::set('default_language', 'de');
+        self::assertSame('/de/x', self::serve('GET', '/x')->getLocation());
+    }
+
+    public function testUntrustedHostIsRefused(): void
+    {
+        self::assertSame(200, self::serve('GET', '/items/1')->getStatus(), 'no list allows every host');
+
+        Config::set('trusted_hosts', ['example.com']);
+        $refused = self::serve('GET', '/items/1');
+        self::assertSame(400, $refused->getStatus());
+        self::assertSame('Unknown host', $refused->getBody());
+
+        Config::set('trusted_hosts', ['example.com', 'app.test']);
+        self::assertSame(200, self::serve('GET', '/items/1')->getStatus());
     }
 }

@@ -75,6 +75,9 @@ class Config
     }
 
     /**
+     * A setting by name, or by path ('session.cookie' is `cookie` in the `session` section). By path, an empty string
+     * or an empty list counts as not set; false and 0 are values.
+     *
      * @param string $option
      * @param mixed $default
      *
@@ -83,34 +86,18 @@ class Config
     public static function get(string $option, mixed $default = null): mixed
     {
         if (str_contains($option, '.')) {
-            $parts = explode('.', $option);
-
-            // here we cache our found key
-            $path = [];
-
-            foreach ($parts as $part) {
-                // empty element
-                if (empty($part)) {
-                    return $default ?? null;
+            $value = self::$options;
+            foreach (explode('.', $option) as $part) {
+                if (! is_array($value) || ! isset($value[$part])) {
+                    return $default;
                 }
-
-                /** @psalm-suppress RiskyTruthyFalsyComparison */
-                if (empty($path)) {
-                    if (isset(self::$options[$part])) {
-                        $path = self::$options[$part];
-                    }
-                } elseif (isset($path[$part])) {
-                    $path = $path[$part];
-                } else {
-                    return $default ?? null;
-                }
+                $value = $value[$part];
             }
 
-            /** @psalm-suppress RiskyTruthyFalsyComparison */
-            return empty($path) ? $default ?? null : $path;
+            return $value === '' || $value === [] ? $default : $value;
         }
 
-        return self::$options[$option] ?? $default ?? null;
+        return self::$options[$option] ?? $default;
     }
 
     /**

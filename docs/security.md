@@ -27,6 +27,24 @@ The results are on the request:
 Cookies get their `Secure` flag from `isSecure()`, and `dev_ips` is matched against
 `clientIp`. Without `trusted_proxies` nothing is trusted and `REMOTE_ADDR` is the client.
 
+## Trusted hosts
+
+The `Host` header is the client's to choose, and absolute URLs (`Url::absolute()`, `$request->baseUrl()`) are built from
+it. List the hosts the site answers for, and a request for any other one gets a 400:
+
+```neon
+trusted_hosts:
+    - example.com
+    - '*.example.com'     # its subdomains, not example.com itself
+```
+
+Without port or scheme. Behind a trusted proxy the host is the one in `X-Forwarded-Host`. Leave it out and every host is
+accepted, unless the web server in front refuses unknown ones. List `localhost` in a development config that uses it, and
+the address a health check asks for.
+
+`public_url: 'https://example.com'` is the address `$request->publicUrl()` gives for links in emails, whatever the
+request's host; the OAuth server uses it as its issuer too.
+
 ## CSRF protection
 
 ```neon
@@ -198,7 +216,7 @@ public function list(): Response { ... }
 #[RateLimited('upload', key: 'session')]   // per session
 ```
 
-The attribute also works on a controller class. Responses carry `X-RateLimit-Limit`,
+The attribute also works on a controller class, for the actions it inherits too. Responses carry `X-RateLimit-Limit`,
 `X-RateLimit-Remaining` and `X-RateLimit-Reset`. A refused request gets `429` with
 `Retry-After`, and a body of `Too many requests`, or for AJAX/JSON clients
 `{"ok": false, "error": "rate_limit", "retry_after": 42}`.

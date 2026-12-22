@@ -46,8 +46,13 @@ rate_limits:               # optional: these are the built-in defaults
 ```
 
 ```php
-$auth = AuthManager::fromConfig(Config::get('auth') ?? [], Config::get('mail') ?? [], $request->baseUrl());
+$auth = AuthManager::fromConfig(Config::get('auth') ?? [], Config::get('mail') ?? [], $request->publicUrl());
 ```
+
+The last argument goes into the emailed links, so set `public_url: 'https://app.example.com'` in the config.
+`publicUrl()` answers it. Without it, the address comes from the request's `Host` header, which the client chooses: anyone
+could have your site mail a user a working sign-in link that leads to their host. If the site has several addresses,
+leave `public_url` out and list them in [`trusted_hosts`](security.md#trusted-hosts).
 
 Whatever the method, after a successful sign-in call `Session::regenerate()` (new session ID,
 new CSRF token) before storing the user in the session.
@@ -97,6 +102,7 @@ $magic = $auth->getMagicLinkProvider();
 $user = $users->byEmail($email);
 if ($user !== null) {
     // Rate-limited by `magic_link`, per email and per IP (TooManyRequestsException).
+    // Throws a RuntimeException when the mail server did not take the mail.
     $magic->send($user->email, $user->name, fingerprint: (string) $user->last_login_at, clientIp: $request->clientIp);
 }
 // Answer the same either way, so the form doesn't reveal which emails have accounts.

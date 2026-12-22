@@ -9,6 +9,7 @@ use Latte\Compiler\Node;
 use Latte\Compiler\Nodes\AuxiliaryNode;
 use Latte\Compiler\PrintContext;
 use Latte\Compiler\Tag;
+use Latte\Engine;
 use Latte\Extension;
 use Noirapi\Config;
 use Noirapi\Lib\Routing\Url;
@@ -47,6 +48,18 @@ class Macros extends Extension
     }
 
     /**
+     * Part of a compiled template's name. Raise it when a tag's generated code changes: with autoRefresh off, the
+     * templates compiled by an older version would stay in use.
+     *
+     * @psalm-pure
+     */
+    #[Override]
+    public function getCacheKey(Engine $engine): mixed
+    {
+        return 2;
+    }
+
+    /**
      * url('user.show', id: 5) and absoluteUrl(...): see Noirapi\Lib\Routing\Url.
      */
     #[Override]
@@ -71,6 +84,8 @@ class Macros extends Extension
     }
 
     /**
+     * The page title, escaped. HTML entities already in it (`&ndash;`) are kept as they are.
+     *
      * @param Tag $tag
      * @return Node
      * @noinspection PhpUnused
@@ -84,7 +99,7 @@ class Macros extends Extension
         return new AuxiliaryNode(
             fn (PrintContext $context) => $context->format('
             if(!empty($layout->title)) {
-                echo $layout->title;
+                echo htmlspecialchars((string) $layout->title, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8", false);
             }')
         );
     }

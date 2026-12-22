@@ -94,4 +94,23 @@ final class LazyConnectionTest extends TestCase
         self::assertSame('payload', $handler->read('abc'));
         self::assertFileExists($this->file);
     }
+
+    public function testOtherParametersGetTheirOwnConnection(): void
+    {
+        $default = new Model();
+        $other = new Model('sqlite', ['dsn' => $this->file . '-other']);
+        $again = new Model('sqlite', ['dsn' => $this->file . '-other']);
+
+        try {
+            $connection = $other->db->getConnection()->getPDO();
+            self::assertNotSame($default->db->getConnection()->getPDO(), $connection);
+            self::assertSame($connection, $again->db->getConnection()->getPDO());
+            self::assertArrayHasKey('sqlite', Model::tracyGetPdo());
+            self::assertCount(2, Model::tracyGetPdo());
+        } finally {
+            if (is_file($this->file . '-other')) {
+                unlink($this->file . '-other');
+            }
+        }
+    }
 }

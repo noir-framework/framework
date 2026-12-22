@@ -187,11 +187,7 @@ class View
      */
     public function setTemplate(string $template, ?string $controller = null): self
     {
-
-        $path = $controller === null ? lcfirst($this->request->controller) : lcfirst($controller);
-
-        $prefix = self::$template_dir_prefix !== '/' ? '/' . trim(self::$template_dir_prefix, '/') . '/' : '/';
-        $file = Config::getViews() . $prefix . $path . DIRECTORY_SEPARATOR . $template . self::LATTE_EXT;
+        $file = $this->templateFile($template, $controller);
 
         if (is_readable($file)) {
             $this->template = $file;
@@ -276,12 +272,18 @@ class View
      */
     public function templateExists(string $template, ?string $controller = null): bool
     {
-        if ($controller === null) {
-            $controller = strtolower($this->request->controller);
-        }
-        $file = Config::getViews() . '/' . strtolower($controller) . DIRECTORY_SEPARATOR . $template . self::LATTE_EXT;
+        return is_readable($this->templateFile($template, $controller));
+    }
 
-        return is_readable($file);
+    /**
+     * Where the template of a controller (this request's when null) is.
+     */
+    private function templateFile(string $template, ?string $controller): string
+    {
+        $prefix = self::$template_dir_prefix !== '/' ? '/' . trim(self::$template_dir_prefix, '/') . '/' : '/';
+
+        return Config::getViews() . $prefix . lcfirst($controller ?? $this->request->controller)
+            . DIRECTORY_SEPARATOR . $template . self::LATTE_EXT;
     }
 
     /**
@@ -306,23 +308,10 @@ class View
      */
     public static function addUrlVar(string $key, int|float|string|null $value): string
     {
-        $params = parse_url(self::$uri, PHP_URL_QUERY);
+        parse_str((string) parse_url(self::$uri, PHP_URL_QUERY), $params);
+        $params[$key] = (string) $value;
 
-        $value = (string)$value;
-
-        if (is_string($params)) {
-            parse_str($params, $array);
-
-            if (count($array) > 0) {
-                $array[$key] = $value;
-
-                return '?' . http_build_query($array);
-            }
-
-            return '?' . $key . '=' . $value;
-        }
-
-        return '?' . $key . '=' . $value;
+        return '?' . http_build_query($params);
     }
 
     /**

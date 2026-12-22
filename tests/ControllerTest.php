@@ -11,6 +11,8 @@ use Noirapi\Helpers\MessageType;
 use Noirapi\Lib\Http\TrustedProxies;
 use Noirapi\Lib\Request;
 use Noirapi\Lib\Response;
+use Noirapi\Lib\View;
+use Noirapi\Tests\Support\TempApp;
 use Noirapi\Tests\Support\TestController;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
@@ -150,5 +152,52 @@ final class ControllerTest extends TestCase
             ['ok' => true, 'next' => '/next', 'message_tag' => 'saved', 'message' => 'Done'],
             $response->getRestMessage()->toArray(),
         );
+    }
+
+    public function testRefererNeverLeavesTheHost(): void
+    {
+        self::assertSame('/evil.test/x?a=1', self::controller(['HTTP_REFERER' => 'https://app.test//evil.test/x?a=1'])->referer());
+        self::assertSame('/evil.test', self::controller(['HTTP_REFERER' => 'https://app.test/\\evil.test'])->referer());
+        self::assertSame('/evil.test', self::controller(['HTTP_REFERER' => '/\\evil.test'])->referer());
+        self::assertSame('/evil.test/x', self::controller(['HTTP_REFERER' => 'https://app.test///evil.test/x'])->forward()->getLocation());
+
+        Config::set('languages', ['en' => 'English', 'bg' => 'Български']);
+        self::assertSame('/evil.test', self::controller(['HTTP_REFERER' => 'https://app.test/bg//evil.test'])->referer());
+    }
+
+    public function testRefererInTheVisitorsLanguage(): void
+    {
+        Config::set('languages', ['en' => 'English', 'bg' => 'Български']);
+
+        $pages = ['/bg/x' => '/bg/x', '/x' => '/bg/x', '/bg' => '/bg', '/' => '/bg/', '/bgx?a=1' => '/bg/bgx?a=1'];
+        foreach ($pages as $page => $location) {
+            $controller = self::controller(['HTTP_REFERER' => 'https://app.test' . $page], language: 'bg');
+            self::assertSame($location, $controller->forward()->getLocation(), $page);
+            self::assertSame($location, $controller->refererLocation(), $page);
+        }
+        self::assertSame('/x', self::controller(['HTTP_REFERER' => 'https://app.test/x'])->refererLocation());
+    }
+
+    public function testMessagesAreTranslated(): void
+    {
+        $app = new TempApp(['app/translations/bg.neon' => "strings:\n    saved: Запазено\n    'hello %s': 'Здравей %s'\n"]);
+        Config::set('languages', ['bg' => 'Български']);
+
+        try {
+            $controller = self::controller(language: 'bg');
+            $request = $controller->request;
+            $request->controller = 'Items';
+            $request->function = 'show';
+            $controller->view = new View($request, new Response());
+
+            $controller->message('Saved');
+            self::assertSame('Запазено', $_SESSION['message']->message);
+            $controller->message(Message::new('Hello %s'), null, null, 'Ани');
+            self::assertSame('Здравей Ани', $_SESSION['message']->message);
+            $controller->view->layout->setTitle('Get 50%sale');
+            self::assertSame('Get 50%sale', $controller->view->layout->title);
+        } finally {
+            $app->remove();
+        }
     }
 }

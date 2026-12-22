@@ -85,7 +85,8 @@ In the layout template:
 <title>{title}</title>
 ```
 
-The `{title}` macro outputs `$layout->title` when it is non-empty and does nothing otherwise.
+The `{title}` macro outputs `$layout->title` when it is non-empty and does nothing otherwise. The title is escaped; HTML entities
+already in it (`&ndash;`) stay as they are.
 
 ### Breadcrumbs
 
