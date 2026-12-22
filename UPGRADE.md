@@ -1,3 +1,22 @@
+# Upgrading to noirapi/framework 2.15.1
+
+Most apps need no code changes, but these fixes change what some of them see. Check:
+
+- **`Config::get('a.b')` no longer finds a top-level `b`** when the section `a` is missing. An app that reads
+  `token.secret` while its config has only `secret` worked by accident and now gets null: move the setting into its
+  section, or read it by its own name. Also, `false` and `0` in a section are now returned instead of the default.
+- **A visitor who sends an unknown session ID gets a new one** with the `mysql`, `sqlite` and `memcached` session
+  drivers, as `session.use_strict_mode` always promised. Existing sessions continue. Code that picks its own IDs
+  with `session_id('...')` for a new session no longer gets that ID.
+- **`{title}` escapes the title.** HTML entities in it still work; tags show as text.
+- **`MagicLinkProvider::send()` and `sendEmail()` throw a `RuntimeException`** when the mail server refuses the mail or is
+  down. Before, nothing told the app.
+- **Flash messages are translated.** `Controller::message()` never was, because of a bug: texts that have a
+  translation now show it.
+- **`new Model($driver, $params)`** connects to the database in `$params`, also when another one of that driver is open.
+- **Links in emails:** set `public_url` and build them with `$request->publicUrl()`, or set `trusted_hosts`
+  (docs/security.md). `baseUrl()` is whatever `Host` the client sent.
+
 # Upgrading to noirapi/framework 2.13
 
 No code changes are needed. The OAuth device flow (RFC 8628, docs/oauth.md) is new and off by default; nothing

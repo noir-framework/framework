@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.15.1 (2026-12-22)
+
+Fixes from a review of the framework. Some change what an app sees: read UPGRADE.md first.
+
+Security:
+
+- **The `mysql`, `sqlite` and `memcached` session drivers no longer adopt an ID the visitor made up.**
+  `session.use_strict_mode` works only with a handler that can say whether an ID exists, and theirs could not, so a
+  session ID planted in a browser stayed valid (session fixation) until `Session::regenerate()`.
+- **`{title}` escapes the title.** It was printed as it is, so a title with user data in it was an XSS hole.
+- **`trusted_hosts` and `Request::publicUrl()`.** The auth guide built sign-in links from `baseUrl()`, that is from the
+  client's `Host` header, so a mailed link could lead to another host. `publicUrl()` answers the config's
+  `public_url`, and with `trusted_hosts` a request for a host not listed gets a 400.
+- **`referer()` cannot lead to another host.** From a page at `https://app//other.example/` it answered
+  `//other.example/`, which a browser reads as a URL. The address kept for after the sign-in had the same flaw.
+
+Fixes:
+
+- `Config::get('a.b')` answered the top-level `b` when section `a` was missing, and the default for a `false` or `0`.
+- `Controller::message()` never translated: it passed the arguments as one array and hid the error.
+- `new Model($driver, $params)` got the connection already open for that driver, whatever `$params` said.
+- `#[RateLimited]` on a controller was ignored for the actions it inherits.
+- `#[AutoWire]` with an int-backed enum was a TypeError.
+- `Response::setBody()` refused a text that is also a function's name (`date`, `End`); an empty CSV was a TypeError;
+  the built-in XML writer failed on numbers and lists and lost a text with `&`.
+- `MagicLinkProvider` reported a mail that was not sent as sent. It now throws.
+- A refused CSRF check or an `#[AutoWire]` miss redirected without the visitor's language, and `forward()` put the
+  prefix before a path that had it. New: `Controller::refererLocation()`.
+- The language redirect went round without end when neither `default_language` nor `en` was a configured language.
+- `View::templateExists()` looks where `setTemplate()` does (`userProfile/`, `$template_dir_prefix`), and
+  `View::addUrlVar()` always encodes the value.
+- A title or message with `%s` in it and no arguments was an ArgumentCountError.
+
 ## 2.15.0 (2026-12-16)
 
 - **The Tracy panels' logs no longer grow without end.** Every query (`exec()`, `query()`, prepared statements) and
