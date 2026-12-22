@@ -37,8 +37,8 @@ final class TokenAnswer
             throw new SignInError('invalid_response', "HTTP $status, not JSON");
         }
         if ($status !== 200 || isset($json['error'])) {
-            $error = is_string($json['error'] ?? null) ? (string) $json['error'] : 'server_error';
-            $description = is_string($json['error_description'] ?? null) ? (string) $json['error_description'] : '';
+            $error = is_string($json['error'] ?? null) ? $json['error'] : 'server_error';
+            $description = is_string($json['error_description'] ?? null) ? $json['error_description'] : '';
 
             throw new SignInError($error, $description);
         }

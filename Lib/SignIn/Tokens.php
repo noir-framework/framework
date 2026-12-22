@@ -46,7 +46,7 @@ final readonly class Tokens
             $access,
             is_string($refresh) && $refresh !== '' ? $refresh : null,
             $now + (is_int($expiresIn) ? $expiresIn : 3600),
-            is_string($answer['scope'] ?? null) ? (string) $answer['scope'] : '',
+            is_string($answer['scope'] ?? null) ? $answer['scope'] : '',
         );
     }
 

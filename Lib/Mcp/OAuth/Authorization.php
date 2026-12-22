@@ -65,7 +65,7 @@ final readonly class Authorization
      */
     public function request(Client $client, array $data): AuthorizationRequest
     {
-        $text = static fn (string $key): string => is_string($data[$key] ?? null) ? (string) $data[$key] : '';
+        $text = static fn (string $key): string => is_string($data[$key] ?? null) ? $data[$key] : '';
         self::checkFlow($text('response_type'), $text('code_challenge_method'), $text('code_challenge'), $text('state'));
         $consent = new Consent($this->config);
         $resource = $consent->resource($client->clientId, $data['resource'] ?? null);

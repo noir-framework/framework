@@ -104,7 +104,7 @@ final readonly class BrowserSignIn
      */
     public function complete(array $query, ?array $pending, int $now): Tokens
     {
-        $field = static fn (array $from, string $key): string => is_string($from[$key] ?? null) ? (string) $from[$key] : '';
+        $field = static fn (array $from, string $key): string => is_string($from[$key] ?? null) ? $from[$key] : '';
         if ($pending === null || $field($pending, 'state') === '') {
             throw new SignInError('invalid_request', 'No sign-in is waiting');
         }

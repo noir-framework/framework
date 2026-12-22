@@ -41,7 +41,7 @@ final readonly class Tokens
      */
     public function token(array $post, #[SensitiveParameter] ?string $authorization): array
     {
-        $field = static fn (string $key): string => is_string($post[$key] ?? null) ? (string) $post[$key] : '';
+        $field = static fn (string $key): string => is_string($post[$key] ?? null) ? $post[$key] : '';
         $client = $this->authenticateClient($field('client_id'), $field('client_secret'), $authorization);
         $resources = Authorization::resources($post['resource'] ?? null);
 
@@ -62,7 +62,7 @@ final readonly class Tokens
      */
     public function revoke(array $post, #[SensitiveParameter] ?string $authorization): void
     {
-        $field = static fn (string $key): string => is_string($post[$key] ?? null) ? (string) $post[$key] : '';
+        $field = static fn (string $key): string => is_string($post[$key] ?? null) ? $post[$key] : '';
         $client = $this->authenticateClient($field('client_id'), $field('client_secret'), $authorization);
         if ($field('token') === '') {
             throw new OAuthError('invalid_request', 'token is required');

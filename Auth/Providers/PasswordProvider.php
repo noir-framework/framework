@@ -91,7 +91,7 @@ readonly class PasswordProvider implements AuthProviderInterface
         if ($data === null) {
             /* Timing-safe: still check a hash of the same cost, so the time does not reveal unknown e-mails */
             /** @psalm-suppress UnusedFunctionCall Result intentionally discarded - only the CPU cost matters here. */
-            password_verify($password, $this->dummyHash ?? self::DUMMY_HASH);
+            password_verify($password, $this->dummyHash ?? self::DUMMY_HASH); // @phpstan-ignore function.resultUnused (only the time it takes matters)
 
             return null;
         }

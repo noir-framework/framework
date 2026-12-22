@@ -101,7 +101,7 @@ final readonly class TokenStore
     public function load(): ?Tokens
     {
         $json = $this->open();
-        $text = static fn (string $key): string => is_string($json[$key] ?? null) ? (string) $json[$key] : '';
+        $text = static fn (string $key): string => is_string($json[$key] ?? null) ? $json[$key] : '';
         if ($json === null || $text('access_token') === '') {
             return null;
         }
@@ -109,7 +109,7 @@ final readonly class TokenStore
         return new Tokens(
             $text('access_token'),
             $text('refresh_token') !== '' ? $text('refresh_token') : null,
-            is_int($json['expires_at'] ?? null) ? (int) $json['expires_at'] : 0,
+            is_int($json['expires_at'] ?? null) ? $json['expires_at'] : 0,
             $text('scope'),
         );
     }

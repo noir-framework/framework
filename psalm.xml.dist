@@ -61,6 +61,15 @@
                 <file name="Lib/RateLimit/Store/PdoRateLimitStore.php"/>
             </errorLevel>
         </TaintedSql>
+        <TaintedHardcodedSecret>
+            <errorLevel type="suppress">
+                <!-- the key is app_secret_key from the app's config (or the caller's argument). Config holds literals
+                     of other settings too, and psalm does not tell the keys of one array apart -->
+                <file name="Auth/KnownDevices.php"/>
+                <file name="Lib/Security/Signer.php"/>
+                <file name="Lib/SignIn/TokenStore.php"/>
+            </errorLevel>
+        </TaintedHardcodedSecret>
         <TaintedCallable>
             <errorLevel type="suppress">
                 <!-- language_detector: a class name from the app's own config file, never from a request -->

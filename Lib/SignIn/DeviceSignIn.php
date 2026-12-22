@@ -91,8 +91,8 @@ final readonly class DeviceSignIn
             'resource' => $this->config->resource,
         ], static fn (string $value): bool => $value !== '');
         $json = TokenAnswer::json($this->transport->post($this->config->deviceUrl, $form));
-        $text = static fn (string $key): string => is_string($json[$key] ?? null) ? (string) $json[$key] : '';
-        $number = static fn (string $key, int $default): int => is_int($json[$key] ?? null) ? (int) $json[$key] : $default;
+        $text = static fn (string $key): string => is_string($json[$key] ?? null) ? $json[$key] : '';
+        $number = static fn (string $key, int $default): int => is_int($json[$key] ?? null) ? $json[$key] : $default;
         if ($text('device_code') === '' || $text('user_code') === '' || $text('verification_uri') === '') {
             throw new SignInError('invalid_response', 'The server sent no device code, user code or verification URI');
         }
@@ -122,8 +122,8 @@ final readonly class DeviceSignIn
      */
     public function check(array $pending, int $now): array
     {
-        $number = static fn (string $key, int $default): int => is_int($pending[$key] ?? null) ? (int) $pending[$key] : $default;
-        $deviceCode = is_string($pending['device_code'] ?? null) ? (string) $pending['device_code'] : '';
+        $number = static fn (string $key, int $default): int => is_int($pending[$key] ?? null) ? $pending[$key] : $default;
+        $deviceCode = is_string($pending['device_code'] ?? null) ? $pending['device_code'] : '';
         if ($deviceCode === '' || $now >= $number('expires_at', 0)) {
             throw new SignInError('expired_token', 'The code has expired: start again');
         }

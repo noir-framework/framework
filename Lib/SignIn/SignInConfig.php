@@ -51,7 +51,7 @@ final readonly class SignInConfig
     public static function fromArray(array $config): self
     {
         $text = static fn (string $key, string $default = ''): string
-            => is_string($config[$key] ?? null) ? (string) $config[$key] : $default;
+            => is_string($config[$key] ?? null) ? $config[$key] : $default;
         $self = new self(
             $text('flow', self::BROWSER),
             $text('client_id'),

@@ -34,7 +34,7 @@ final readonly class CurlTransport implements Transport
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
         ]);
         $body = curl_exec($curl);
-        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $error = curl_error($curl);
 
         return is_string($body) ? [$status, $body] : [0, $error];
