@@ -59,33 +59,32 @@ class GenericPanel implements IBarPanel
 
     /**
      * @return string
-     *
-     * @psalm-mutation-free
      */
     #[Override]
     public function getTab(): string
     {
 
-        $html = "<img src=\"$this->icon\" alt=\"$this->title\" />&nbsp";
-        $html .= $this->title . ' (' . count($this->data) . ')';
+        $title = Html::escape($this->title);
+        $html = "<img src=\"$this->icon\" alt=\"$title\" />&nbsp";
+        $html .= $title . ' (' . count($this->data) . ')';
 
         return $html;
     }
 
     /**
      * @return string
-     *
-     * @psalm-mutation-free
      */
     #[Override]
     public function getPanel(): string
     {
 
-        $html = '<h1 ' . $this->title_attributes . '>' . $this->title . '</h1>';
+        $html = '<h1 ' . $this->title_attributes . '>' . Html::escape($this->title) . '</h1>';
         $html .= '<div class="tracy-inner tracy-InfoPanel">';
         $html .= '<table class="tracy-sortable">';
 
         foreach ($this->data as $key => $value) {
+            $key = Html::escape($key);
+            $value = Html::escape($value);
             $html .= '<tr>';
             //phpcs:ignore
             $html .= "<td class='noir-copy' data-clipboard-text='$value' data-bs-toggle='tooltip' data-bs-title='Copy to clipboard' data-bs-container='.tracy-InfoPanel'><i class='bi bi-clipboard'></i></td>";

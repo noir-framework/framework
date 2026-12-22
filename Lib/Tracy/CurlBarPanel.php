@@ -11,8 +11,6 @@ use Tracy\IBarPanel;
 
 use function count;
 use function gettype;
-use function is_array;
-use function is_object;
 
 /**
  * @codeCoverageIgnore
@@ -92,7 +90,7 @@ class CurlBarPanel implements IBarPanel
                 $html .= '<tr>';
                 /** @psalm-suppress InvalidOperand */
                 $html .= '<td><span ' . $this->time_attributes . '>' . round($request['time'], 4) . '</span></td>';
-                $html .= '<td><i class="fa fa-chevron-right"></i> ' . $request['url'] . ' <i class="fa fa-chevron-left"></i> ' . $request['info'] . '</td>'; //phpcs:ignore
+                $html .= '<td><i class="fa fa-chevron-right"></i> ' . Html::escape($request['url']) . ' <i class="fa fa-chevron-left"></i> ' . Html::escape($request['info']) . '</td>'; //phpcs:ignore
                 $html .= '</tr>';
 
                 if (! empty($request['request'])) {
@@ -103,11 +101,7 @@ class CurlBarPanel implements IBarPanel
                     $html .= '<td>';
                     $html .= '<a href="#" class="tracy-curl-click">Request...</a>' . PHP_EOL;
                     $html .= '<pre id="tracy-curl-request-element" style="display:none">';
-                    if (is_array($request['request'])) {
-                        $html .= print_r($request[ 'request' ], true);
-                    } else {
-                        $html .= $request['request'];
-                    }
+                    $html .= Html::escape($request['request']);
                     $html .= '</pre>';
                     $html .= '</td>';
                     $html .= '</tr>';
@@ -120,11 +114,7 @@ class CurlBarPanel implements IBarPanel
                 $html .= '<td>';
                 $html .= '<a href="#" class="tracy-curl-click">Response...</a>' . PHP_EOL;
                 $html .= '<pre id="tracy-curl-response-element" style="display:none">';
-                if (is_object($request['response']) || is_array($request['response'])) {
-                    $html .= print_r($request[ 'response' ], true);
-                } else {
-                    $html .= $request['response'];
-                }
+                $html .= Html::escape($request['response']);
                 $html .= '</pre>';
                 $html .= '</td>';
                 $html .= '</tr>';

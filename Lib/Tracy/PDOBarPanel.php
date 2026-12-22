@@ -129,7 +129,7 @@ class PDOBarPanel implements IBarPanel
 
         foreach ($this->pdo as $idx => $pdo) {
             $queries = $pdo->getLog();
-            $html .= '<h4>Database Connection #' . $idx . '</h4>';
+            $html .= '<h4>Database Connection #' . Html::escape($idx) . '</h4>';
             $html .= '<div class="tracy-inner tracy-InfoPanel">';
             if (count($queries) > 0) {
                 $html .= '<table class="tracy-sortable">';
@@ -144,7 +144,7 @@ class PDOBarPanel implements IBarPanel
                     if (class_exists(SqlFormatter::class)) {
                         $html .= '<td>' . SqlFormatter::highlight($query['statement']) . '</td>';
                     } else {
-                        $html .= '<td ' . $this->query_attributes . '>' . $query['statement'] . '</td>';
+                        $html .= '<td ' . $this->query_attributes . '>' . Html::escape($query['statement']) . '</td>';
                     }
                     $html .= '</tr>';
                 }

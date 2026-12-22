@@ -36,8 +36,6 @@ class SystemBarPanel implements IBarPanel
 
     /**
      * @return string
-     *
-     * @psalm-mutation-free
      */
     #[Override]
     public function getTab(): string
@@ -53,7 +51,7 @@ class SystemBarPanel implements IBarPanel
             $called .= '::<strong>' . (string) $this->view->getResponse()->initiator_line . '</strong>';
         }
         // phpcs:ignore
-        $html .= $this->view->request->method . '[' . $called . '][' . basename($this->view->getLayout() ?? 'None') . '][' . $template . ']';
+        $html .= Html::escape($this->view->request->method) . '[' . $called . '][' . basename($this->view->getLayout() ?? 'None') . '][' . $template . ']';
 
         return $html;
     }

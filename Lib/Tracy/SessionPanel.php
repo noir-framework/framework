@@ -101,22 +101,16 @@ class SessionPanel implements IBarPanel
         $return = '<table class="tracy-sortable">';
 
         foreach ($data as $key => $value) {
-            if (is_string($value) && in_array($key, $hidden, true)) {
-                $value = "<span $this->value_mod_attributes>" . substr($value, 0, 3) . '...' . substr($value, -3) . '</span>'; //phpcs:ignore
-            } elseif ($value === true) {
-                $value = "<span $this->value_mod_attributes>true</span>";
-            } elseif ($value === false) {
-                $value = "<span $this->value_mod_attributes>false</span>";
-            } elseif ($value === null) {
-                $value = "<span $this->value_mod_attributes>null</span>";
-            }
-
-            $return .= "<tr><td><span $this->key_attributes>$key</span></td><td $this->value_attributes>";
+            $return .= "<tr><td><span $this->key_attributes>" . Html::escape($key) . "</span></td><td $this->value_attributes>";
 
             if (is_array($value) || is_object($value)) {
                 $return .= $this->cell($value);
+            } elseif (is_string($value) && in_array($key, $hidden, true)) {
+                $return .= $this->marked(substr($value, 0, 3) . '...' . substr($value, -3));
+            } elseif ($value === null || is_bool($value)) {
+                $return .= $this->marked(strtolower(var_export($value, true)));
             } else {
-                $return .= $value;
+                $return .= Html::escape($value);
             }
 
             $return .= '</td><tr>';
@@ -125,5 +119,11 @@ class SessionPanel implements IBarPanel
         $return .= '</tr></table>';
 
         return $return;
+    }
+
+    /** A value that is not shown as it is: shortened, or a word for it. */
+    private function marked(string $text): string
+    {
+        return "<span $this->value_mod_attributes>" . Html::escape($text) . '</span>';
     }
 }
