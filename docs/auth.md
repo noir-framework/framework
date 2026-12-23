@@ -171,9 +171,11 @@ return $this->forward($auth->get('github')->getRedirectUrl());
 account's addresses). Before treating the address as proof that the user owns it (linking to an existing account
 with that email, skipping your own confirmation mail), check `emailVerified`.
 
-The `state` parameter is generated per redirect, kept in the session and checked on the callback.
+The `state` parameter is generated per redirect, kept in the session and checked on the callback. So is a PKCE verifier
+(S256): the provider gives tokens for the code only to whoever started the sign-in.
 `$action` is what you passed to `getRedirectUrl()` (`login`, or e.g. `connect` to link an
-account). Other providers extend `OAuthProvider`.
+account). Other providers extend `OAuthProvider`; one whose service supports PKCE should
+override `usesPkce()` to return true.
 
 ## Sudo mode
 

@@ -7,6 +7,7 @@ namespace Noirapi\Auth\Providers;
 use Curl\Curl;
 use Noirapi\Auth\Contracts\AuthProviderInterface;
 use Noirapi\Auth\OAuthResult;
+use Noirapi\Helpers\Utils;
 use Noirapi\Lib\Session;
 use Random\RandomException;
 use RuntimeException;
@@ -26,6 +27,10 @@ abstract class OAuthProvider implements AuthProviderInterface
 {
     private const string SESSION_STATE_KEY = 'oauth_state';
     private const string SESSION_ACTION_KEY = 'oauth_action';
+    private const string SESSION_VERIFIER_KEY = 'oauth_verifier';
+
+    /** the PKCE verifier of the sign-in being finished (null: none was sent) */
+    private ?string $verifier = null;
 
     /**
      * @psalm-mutation-free
@@ -72,6 +77,15 @@ abstract class OAuthProvider implements AuthProviderInterface
         $state = bin2hex(random_bytes(16));
         Session::set(self::SESSION_STATE_KEY, null, $state);
         Session::set(self::SESSION_ACTION_KEY, null, $action);
+        $pkce = [];
+        if ($this->usesPkce()) {
+            $verifier = bin2hex(random_bytes(32));
+            Session::set(self::SESSION_VERIFIER_KEY, null, $verifier);
+            $pkce = [
+                'code_challenge'        => Utils::base64UrlEncode(hash('sha256', $verifier, true)),
+                'code_challenge_method' => 'S256',
+            ];
+        }
 
         return $this->getAuthorizationUrl() . '?' . http_build_query(
             array_merge(
@@ -82,6 +96,7 @@ abstract class OAuthProvider implements AuthProviderInterface
                     'scope'         => implode(' ', $this->getScopes()),
                     'state'         => $state,
                 ],
+                $pkce,
                 $this->extraAuthParams()
             )
         );
@@ -96,29 +111,15 @@ abstract class OAuthProvider implements AuthProviderInterface
      */
     public function handleCallback(array $queryParams): array
     {
-        /* CSRF state check */
         $expected = Session::get(self::SESSION_STATE_KEY);
         $action = Session::get(self::SESSION_ACTION_KEY) ?? 'login';
+        $verifier = Session::get(self::SESSION_VERIFIER_KEY);
+        $this->verifier = is_string($verifier) ? $verifier : null;
         Session::remove(self::SESSION_STATE_KEY);
         Session::remove(self::SESSION_ACTION_KEY);
+        Session::remove(self::SESSION_VERIFIER_KEY);
 
-        $state = $queryParams['state'] ?? '';
-        if (! is_string($expected) || $expected === '' || ! is_string($state) || ! hash_equals($expected, $state)) {
-            throw new RuntimeException('Invalid OAuth state — possible CSRF attempt.');
-        }
-
-        /* Provider-side error */
-        if (isset($queryParams['error'])) {
-            $desc = $queryParams['error_description'] ?? $queryParams['error'];
-
-            throw new RuntimeException('Provider error: ' . $desc);
-        }
-
-        $code = $queryParams['code'] ?? '';
-        if ($code === '') {
-            throw new RuntimeException('No authorisation code received.');
-        }
-
+        $code = self::codeFrom($queryParams, $expected);
         $tokenData = $this->exchangeCode($code);
         $accessToken = $tokenData['access_token'] ?? '';
 
@@ -133,6 +134,38 @@ abstract class OAuthProvider implements AuthProviderInterface
         );
 
         return ['result' => $result, 'action' => $action];
+    }
+
+    /**
+     * The code in the provider's answer.
+     *
+     * @param array<string,mixed> $queryParams
+     * @param mixed $expected the state this session's sign-in was started with
+     * @throws RuntimeException  on state mismatch, provider error, or a missing code
+     *
+     * @psalm-pure
+     */
+    private static function codeFrom(array $queryParams, mixed $expected): string
+    {
+        /* CSRF state check */
+        $state = $queryParams['state'] ?? '';
+        if (! is_string($expected) || $expected === '' || ! is_string($state) || ! hash_equals($expected, $state)) {
+            throw new RuntimeException('Invalid OAuth state — possible CSRF attempt.');
+        }
+
+        /* Provider-side error */
+        if (isset($queryParams['error'])) {
+            $desc = $queryParams['error_description'] ?? $queryParams['error'];
+
+            throw new RuntimeException('Provider error: ' . (is_string($desc) ? $desc : 'unknown'));
+        }
+
+        $code = $queryParams['code'] ?? '';
+        if (! is_string($code) || $code === '') {
+            throw new RuntimeException('No authorisation code received.');
+        }
+
+        return $code;
     }
 
     /**
@@ -179,6 +212,31 @@ abstract class OAuthProvider implements AuthProviderInterface
     /* ── Protected helpers ───────────────────────────────────── */
 
     /**
+     * Whether to send a PKCE challenge (RFC 7636, S256): the provider then gives tokens for the code only to whoever
+     * started the sign-in, so a stolen code is worth nothing. Off here, as not every provider knows it; a subclass
+     * whose provider does should answer true. An own exchangeCode() then has to send $this->pkceFields() too.
+     *
+     * @psalm-suppress MissingPureAnnotation
+     *
+     * @psalm-pure
+     */
+    protected function usesPkce(): bool
+    {
+        return false;
+    }
+
+    /**
+     * What the token request adds for PKCE.
+     *
+     * @return array<string, string>
+     * @psalm-mutation-free
+     */
+    protected function pkceFields(): array
+    {
+        return $this->verifier === null ? [] : ['code_verifier' => $this->verifier];
+    }
+
+    /**
      * Extra query params appended to the authorization URL.
      * Override in subclasses e.g. ['access_type' => 'offline'] for Google.
      *
@@ -209,7 +267,7 @@ abstract class OAuthProvider implements AuthProviderInterface
             'code'          => $code,
             'redirect_uri'  => $this->redirectUri,
             'grant_type'    => 'authorization_code',
-        ]);
+        ] + $this->pkceFields());
 
         if ($curl->error) {
             throw new RuntimeException('Token exchange failed: ' . $curl->errorMessage);

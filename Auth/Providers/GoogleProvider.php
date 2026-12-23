@@ -71,6 +71,15 @@ class GoogleProvider extends OAuthProvider
     }
 
     /**
+     * @psalm-pure
+     */
+    #[Override]
+    protected function usesPkce(): bool
+    {
+        return true;
+    }
+
+    /**
      * @return string[]
      *
      * @psalm-pure
