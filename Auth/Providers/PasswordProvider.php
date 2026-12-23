@@ -45,12 +45,18 @@ readonly class PasswordProvider implements AuthProviderInterface
     /**
      * @param Closure(string $email): ?array{'password':string, 'name':?string, 'avatar_url':?string} $userLookup
      * @param string|null $dummyHash instead of DUMMY_HASH, for apps whose hashes have another algorithm or cost
+     * @param (Closure(string $email, string $newHash): void)|null $rehash stores the password hashed anew, called after
+     *     a correct password whose hash is not made as $algorithm and $options say (an older algorithm or cost)
+     * @param array<string, mixed> $options password_hash()'s options, such as the cost
      *
      * @psalm-mutation-free
      */
     public function __construct(
         private Closure $userLookup,
         private ?string $dummyHash = null,
+        private ?Closure $rehash = null,
+        private string $algorithm = PASSWORD_DEFAULT,
+        private array $options = [],
     ) {
     }
 
@@ -98,6 +104,10 @@ readonly class PasswordProvider implements AuthProviderInterface
 
         if (! password_verify($password, $data['password'])) {
             return null;
+        }
+
+        if ($this->rehash !== null && password_needs_rehash($data['password'], $this->algorithm, $this->options)) {
+            ($this->rehash)($email, password_hash($password, $this->algorithm, $this->options));
         }
 
         return new AuthResult(

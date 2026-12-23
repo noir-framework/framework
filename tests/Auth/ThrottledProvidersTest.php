@@ -60,6 +60,30 @@ final class ThrottledProvidersTest extends TestCase
         self::assertFalse(password_verify('', PasswordProvider::DUMMY_HASH));
     }
 
+    public function testAnOldHashIsRenewed(): void
+    {
+        $stored = password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4]);
+        $renewed = [];
+        $provider = new PasswordProvider(
+            static function (string $email) use (&$stored): array {
+                return ['password' => $stored, 'name' => $email, 'avatar_url' => null];
+            },
+            rehash: static function (string $email, string $hash) use (&$stored, &$renewed): void {
+                $stored = $hash;
+                $renewed[] = $email;
+            },
+            algorithm: PASSWORD_BCRYPT,
+            options: ['cost' => 5],
+        );
+
+        self::assertNull($provider->verify('ann@b.test', 'wrong'));
+        self::assertSame([], $renewed, 'only a correct password renews the hash');
+        self::assertNotNull($provider->verify('ann@b.test', 'secret'));
+        self::assertNotNull($provider->verify('ann@b.test', 'secret'));
+        self::assertSame(['ann@b.test'], $renewed);
+        self::assertSame(5, password_get_info($stored)['options']['cost']);
+    }
+
     public function testThrottledPerEmailEverywhere(): void
     {
         Config::set('rate_limits', ['login_email' => ['limit' => 2, 'per' => 60]]);

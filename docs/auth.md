@@ -74,6 +74,17 @@ if ($result === null) { /* wrong email or password */ }
 KnownDevices::remember($this->response, is_string($device) ? $device : null, $email);
 ```
 
+To move old password hashes to today's algorithm and cost, give a third argument that stores the new hash. It is called
+after a correct password whose hash is out of date (an app with its own algorithm or cost adds `algorithm:` and
+`options:`, as for `password_hash()`):
+
+```php
+$passwords = new PasswordProvider(
+    fn (string $email): ?array => $users->credentials($email),
+    rehash: fn (string $email, string $hash) => $users->storePasswordHash($email, $hash),
+);
+```
+
 `verifyThrottled()` counts the attempt against the rate limits and throws `TooManyRequestsException`
 (a 429 page, see [security](security.md#rate-limiting)) when one is used up:
 
