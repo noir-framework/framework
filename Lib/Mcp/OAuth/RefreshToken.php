@@ -33,6 +33,17 @@ final class RefreshToken
     }
 
     /**
+     * The first token of the connection made from an authorization code. Its first half comes from the code and its PKCE
+     * verifier, so when both are used again, endReused() finds that connection although the code is gone.
+     *
+     * @throws RandomException
+     */
+    public static function first(#[SensitiveParameter] string $code, #[SensitiveParameter] string $verifier): string
+    {
+        return self::next(hash('sha256', $code . '.' . $verifier));
+    }
+
+    /**
      * What the store keeps of $token: the connection's part, family(), and the token's own, 32 hex digits each.
      *
      * @psalm-pure
@@ -77,15 +88,17 @@ final class RefreshToken
      * Ends app $clientId's connection $sent was a refresh token of, unless it was refreshed just now.
      *
      * @param int $refreshTtl the lifetime of the app's refresh tokens: tells when the current one was issued
+     * @param int $grace seconds after a refresh in which the connection stays
      */
     public static function endReused(
         Store $store,
         #[SensitiveParameter] string $sent,
         int $clientId,
         int $refreshTtl,
+        int $grace = self::REUSE_GRACE,
     ): void {
         if ($store instanceof EndsReused && preg_match(self::FORMAT, $sent) === 1) {
-            $store->endReused(self::family($sent), $clientId, time() + $refreshTtl - self::REUSE_GRACE);
+            $store->endReused(self::family($sent), $clientId, time() + $refreshTtl - $grace);
         }
     }
 }

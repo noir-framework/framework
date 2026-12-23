@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Mcp\OAuth;
 
 /**
- * A Store that can end a connection whose replaced refresh token was used again: MemoryStore and PdoStore do. With a
+ * A Store that can end a connection whose authorization code or replaced refresh token was used again: MemoryStore and PdoStore do. With a
  * project's own Store that does not implement it, such a token is only refused.
  */
 interface EndsReused

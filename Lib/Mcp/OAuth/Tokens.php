@@ -116,6 +116,9 @@ final readonly class Tokens
         $code = preg_match('/^[0-9a-f]{64}$/', $sent) === 1 ? $this->store->takeCode(hash('sha256', $sent)) : null;
         // OAuth 2.1 still sends redirect_uri when the request had it; when sent, it must be the same.
         $sameRedirect = $code !== null && in_array($field('redirect_uri'), ['', $code['redirect_uri']], true);
+        if ($code === null) {
+            $this->endReusedCode($client, $sent, $field('code_verifier'));
+        }
         if ($code === null || $code['client'] !== $client->id || ! $sameRedirect) {
             throw new OAuthError('invalid_grant', 'The code is unknown, expired, already used or not for this app');
         }
@@ -124,8 +127,23 @@ final readonly class Tokens
         }
 
         $data = $code['data'] ?? [];
+        $refresh = RefreshToken::first($sent, $field('code_verifier'));
 
-        return $this->issue($client, $code['subject'], $code['scope'], $code['resource'], $data, $resources);
+        return $this->issue($client, $code['subject'], $code['scope'], $code['resource'], $data, $resources, $refresh);
+    }
+
+    /**
+     * A code that comes a second time with its verifier: two parties have both, so the connection made from it ends
+     * (OAuth 2.1 section 4.1.3). Without the right verifier nothing happens, so knowing a used code is not enough to
+     * end someone's connection. No grace: an app sends its code once.
+     *
+     * @throws RandomException
+     */
+    private function endReusedCode(Client $client, #[SensitiveParameter] string $code, #[SensitiveParameter] string $verifier): void
+    {
+        [, $refreshTtl] = $this->lifetimes($client);
+        // one second more: a connection made just now expires exactly $refreshTtl from now
+        RefreshToken::endReused($this->store, RefreshToken::first($code, $verifier), $client->id, $refreshTtl, -1);
     }
 
     /**
@@ -143,7 +161,7 @@ final readonly class Tokens
         }
         $code = new DeviceAuthorization($this->config, $this->store)->redeem($client, $deviceCode);
 
-        return $this->issue($client, $code->subject, $code->scope, $code->resource, $code->data, $resources);
+        return $this->issue($client, $code->subject, $code->scope, $code->resource, $code->data, $resources, RefreshToken::next());
     }
 
     /**
@@ -153,6 +171,7 @@ final readonly class Tokens
      *
      * @param array<array-key, mixed> $data
      * @param list<string> $resources
+     * @param string $refresh the connection's first refresh token
      * @return array<string, mixed>
      * @throws OAuthError
      * @throws RandomException
@@ -164,6 +183,8 @@ final readonly class Tokens
         string $resource,
         array $data,
         array $resources,
+        #[SensitiveParameter]
+        string $refresh,
     ): array {
         $granted = explode(' ', $resource);
         if (array_diff($resources, $granted) !== []) {
@@ -173,7 +194,6 @@ final readonly class Tokens
             throw new OAuthError('invalid_grant', 'The account is no longer active');
         }
         $access = bin2hex(random_bytes(32));
-        $refresh = RefreshToken::next();
         [$accessTtl, $refreshTtl] = $this->lifetimes($client);
         $this->store->createGrant(
             $client->id,

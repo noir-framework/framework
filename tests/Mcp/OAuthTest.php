@@ -143,14 +143,6 @@ final class OAuthTest extends TestCase
         self::assertSame('tools', $pair['scope']);
         self::assertSame('1', $tokens->authenticate('Bearer ' . $pair['access_token'])?->subject);
 
-        try {
-            $tokens->token(['grant_type' => 'authorization_code', 'code' => $query['code'], 'client_id' => $client,
-                'code_verifier' => self::VERIFIER], null);
-            self::fail('a code worked twice');
-        } catch (OAuthError $e) {
-            self::assertSame('invalid_grant', $e->error);
-        }
-
         $next = $tokens->token(['grant_type' => 'refresh_token', 'refresh_token' => $pair['refresh_token'],
             'client_id' => $client], null);
         self::assertNull($tokens->authenticate('Bearer ' . $pair['access_token']), 'the old access token is replaced');
@@ -164,6 +156,37 @@ final class OAuthTest extends TestCase
         }
 
         $tokens->revoke(['token' => $next['refresh_token'], 'client_id' => $client], null);
+        self::assertNull($tokens->authenticate('Bearer ' . $next['access_token']));
+    }
+
+    public function testAReusedCodeEndsItsConnection(): void
+    {
+        [$client, $redirect] = $this->registered();
+        [$other] = $this->registered();
+        $authorization = Mcp::authorization($this->request);
+        $request = $authorization->request($authorization->client($client, $redirect), $this->authorize($client, $redirect));
+        parse_str((string) parse_url($authorization->approve($request, '1'), PHP_URL_QUERY), $query);
+        $tokens = Mcp::tokens($this->request);
+        $post = ['grant_type' => 'authorization_code', 'code' => $query['code'], 'client_id' => $client,
+            'code_verifier' => self::VERIFIER];
+        $pair = $tokens->token($post, null);
+        $refused = static function (array $fields) use ($tokens, $post): void {
+            try {
+                $tokens->token($fields + $post, null);
+                self::fail('a code worked twice');
+            } catch (OAuthError $e) {
+                self::assertSame('invalid_grant', $e->error);
+            }
+        };
+
+        $refused(['code_verifier' => str_repeat('b', 43)]);
+        $refused(['client_id' => $other]);
+        self::assertNotNull($tokens->authenticate('Bearer ' . $pair['access_token']), 'the code alone, or another app');
+
+        // also after the tokens were refreshed
+        $next = $tokens->token(['grant_type' => 'refresh_token', 'refresh_token' => $pair['refresh_token'],
+            'client_id' => $client], null);
+        $refused([]);
         self::assertNull($tokens->authenticate('Bearer ' . $next['access_token']));
     }
 
