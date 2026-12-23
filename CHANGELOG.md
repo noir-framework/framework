@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Sign-in with GitHub and Google uses PKCE** (S256): a code stolen on its way back is worth nothing without the verifier
+  in the session. A project's own `OAuthProvider` turns it on with `usesPkce()`.
+- **An authorization code used twice ends the connection made from it** (MCP and OAuth server), when it comes with its PKCE
+  verifier, as OAuth 2.1 asks. The second use was only refused. Connections from before the update are not affected.
+- **`PasswordProvider` can renew old hashes:** `rehash:` gets a new hash after a correct password whose stored one has an
+  older algorithm or cost.
+- **Signed messages in links:** `MessageLink::url()` makes a link that shows a flash message on another domain. With
+  `url_messages: signed` the unsigned `?message=…&type=…` no longer shows, with which any link could put its own text on the
+  site. The default is unchanged.
+- An OAuth callback or a `?message[]=` with a list where a text belongs no longer causes an error.
+
 ## 2.16.1 (2026-12-22)
 
 Fixes from a review of the parts the 2.15.1 review left out.
