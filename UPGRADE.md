@@ -1,3 +1,19 @@
+# Upgrading to noirapi/framework 2.17
+
+Most apps need no code changes, and the database stays as it is.
+
+- **Sign-in with GitHub and Google** now uses PKCE. Sign in once with each after the update. A class of your own that extends
+  `GitHubProvider` or `GoogleProvider` and overrides `exchangeCode()` has to add `$this->pkceFields()` to the token request,
+  or the provider refuses it.
+- **A project's own `OAuthProvider`** works as before. If its service supports PKCE (S256), override `usesPkce()` to return
+  true.
+- **OAuth and MCP servers:** an app that sends its authorization code twice loses the connection made from it and has to be
+  connected again. Before, only the second request failed.
+- **Messages in links** (`?message=...&type=...`) still show by default. Set `url_messages: signed` in an app that gets none
+  from another domain. In one that does, first make those links with `MessageLink::url()`, with the same `app_secret_key` in
+  both apps (docs/controller.md).
+- **Old password hashes** are renewed at sign-in once the app passes `rehash:` to `PasswordProvider` (docs/auth.md).
+
 # Upgrading to noirapi/framework 2.16.1
 
 No code changes are needed, but these fixes change what some apps see. Check:

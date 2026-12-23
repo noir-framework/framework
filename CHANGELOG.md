@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.17.0 (2026-12-23)
 
 - **Sign-in with GitHub and Google uses PKCE** (S256): a code stolen on its way back is worth nothing without the verifier
   in the session. A project's own `OAuthProvider` turns it on with `usesPkce()`.
