@@ -33,6 +33,7 @@ A variable that is not set, or is empty, is an error (`ConfigException`).
 | `trusted_proxies` | `[]` | proxies whose forwarding headers are believed; `cloudflare` for Cloudflare's ranges ([security](security.md#trusted-proxies)) |
 | `trusted_hosts` | `[]` | the hosts the site answers for, others get a 400; empty: every host ([security](security.md#trusted-hosts)) |
 | `public_url` | the request's host | the site's own address, for links in emails (`$request->publicUrl()`) |
+| `url_messages` | `any` | `signed`: show the flash message of a link only when `MessageLink` signed it ([controllers](controller.md#cross-domain-flash-messages)) |
 | `cookie_domain` | the host | domain for cookies the framework sets |
 | `layout` | | default layout for views ([layouts](layouts.md)) |
 

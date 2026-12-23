@@ -258,10 +258,24 @@ public function delete(): Response
 
 ### Cross-domain flash messages
 
-Pass `message` and `type` as query string parameters; the base controller picks them up automatically on the destination page:
+The session is not shared with another domain, so the message goes in the link. `MessageLink::url()` adds and signs it,
+and the base controller of the app there shows it:
 
+```php
+use Noirapi\Lib\Security\MessageLink;
+
+return $this->forward(MessageLink::url('https://app.example.com/dashboard', 'Logged in', MessageType::Success));
 ```
-https://app.example.com/dashboard?message=Logged+in&type=success
+
+The link works for 5 minutes, on that host only. Both apps need the same `app_secret_key`.
+
+Without more, the app also shows the message of an unsigned link
+(`https://app.example.com/dashboard?message=Logged+in&type=success`). It shows as plain text, but anyone can send your
+visitors a link that makes your site say something you never wrote ("Your account is locked, call ..."). Turn that off,
+in every app whose links with a message are all signed or that gets none:
+
+```neon
+url_messages: signed      # default: any
 ```
 
 ---

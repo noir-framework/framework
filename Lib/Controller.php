@@ -21,6 +21,7 @@ use Noirapi\Helpers\RestMessage;
 use Noirapi\Helpers\Utils;
 use Noirapi\Lib\RateLimit\Limiter;
 use Noirapi\Lib\Routing\Url;
+use Noirapi\Lib\Security\MessageLink;
 use Noirapi\Lib\Tracy\GenericPanel;
 use Noirapi\Lib\Tracy\PDOBarPanel;
 use Throwable;
@@ -72,13 +73,22 @@ class Controller
         }
 
         // We need this when we are moving across domains
-        if (isset($this->request->get['message'], $this->request->get['type'])) {
-            $type = MessageType::tryFrom((string) $this->request->get['type']) ?? MessageType::Info;
-            $message = strip_tags((string) $this->request->get['message']);
-            if ($message !== '') {
-                $this->message($message, $type);
-            }
+        $message = MessageLink::read($this->request->get, $this->ownHost());
+        if ($message !== null) {
+            $this->message($message);
         }
+    }
+
+    /**
+     * The host the request came to, with its port when the client named one.
+     *
+     * @psalm-mutation-free
+     */
+    private function ownHost(): string
+    {
+        $host = isset($this->request->hostname) ? $this->request->hostname : ($this->server['HTTP_HOST'] ?? null);
+
+        return is_string($host) ? $host : '';
     }
 
     protected function resolveModel(): ?Model
@@ -345,8 +355,8 @@ class Controller
     private function isOwnOrigin(array $parsed): bool
     {
         // Request::$hostname honours X-Forwarded-Host from trusted proxies; a Request built by hand may lack it.
-        $ours = isset($this->request->hostname) ? $this->request->hostname : ($this->server['HTTP_HOST'] ?? '');
-        [$host, $port] = self::splitHostPort(is_string($ours) ? $ours : '');
+        $ours = $this->ownHost();
+        [$host, $port] = self::splitHostPort($ours);
         if ($host === '' || strcasecmp($host, $parsed['host']) !== 0) {
             return false;
         }

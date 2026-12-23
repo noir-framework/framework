@@ -11,6 +11,7 @@ use Noirapi\Lib\Console\Output;
 use Noirapi\Lib\Http\IpRange;
 use Noirapi\Lib\Http\TrustedHosts;
 use Noirapi\Lib\Http\TrustedProxies;
+use Noirapi\Lib\Security\MessageLink;
 use Noirapi\Lib\Security\Signer;
 use Override;
 use Throwable;
@@ -85,6 +86,11 @@ final class ConfigCheck implements Command
             'trusted_hosts' => self::trustedHosts(...),
             'dev_ips' => static fn (): ?string => self::ranges(Config::get('dev_ips'), 'dev_ips'),
             'app_secret_key' => self::secret(...),
+            'url_messages' => static fn (): ?string => in_array(
+                Config::get('url_messages'),
+                [null, MessageLink::ANY, MessageLink::SIGNED],
+                true,
+            ) ? null : 'url_messages must be any or signed',
             'rate_limiter' => self::rateLimiter(...),
         ];
     }
@@ -141,7 +147,8 @@ final class ConfigCheck implements Command
      */
     private static function secret(): ?string
     {
-        $needed = Config::get('auth.magic_link.enabled') === true;
+        $needed = Config::get('auth.magic_link.enabled') === true
+            || Config::get('url_messages') === MessageLink::SIGNED;
         if (Config::get('app_secret_key') === null && ! $needed) {
             return null;
         }
