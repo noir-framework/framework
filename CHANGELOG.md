@@ -1,5 +1,58 @@
 # Changelog
 
+## 2.18.0 (2026-12-24)
+
+A security review of the whole framework. UPGRADE.md lists what an app has to check. Apps with an OAuth or MCP server, with
+`dialect: mariadb` on SQLite, with uploads, or behind a proxy should update soon.
+
+Changed defaults:
+
+- **Messages in links must be signed.** `?message=…&type=…` shows only when `MessageLink::url()` made the link, so nobody can
+  put a text of their own on the site. `url_messages: any` brings the old behaviour back.
+- **Cookies go to this host only**, not to its subdomains, unless `cookie_domain` is set. The old form is deleted from
+  browsers whenever the cookie is set or cleared.
+
+Sign-in and sessions:
+
+- **Rate limits hold without APCu.** The counters then go to a SQLite file in `temp/`; they were kept in memory, which
+  under PHP-FPM ends with each request. IPv6 clients count by their /64 network (`RateLimit::network()`).
+- **`totp` allows 5 codes in 15 minutes** (was 5 a minute). Different spellings of one e-mail share the account's limit.
+- **Sudo mode ends at the next sign-in** on the same session.
+- **A session deleted while a request runs stays deleted**; the request's last write brought it back.
+- **`MagicLinkProvider::throttle()`** counts a request before the user is looked up.
+- `PasswordProvider` and `TotpProvider` refuse an account without a password or secret. Passwords and tokens are left out
+  of stack traces.
+
+OAuth and MCP:
+
+- **`approve()` accepts only a POST from the site itself.**
+- **A tool that `tools()` leaves out cannot be called** by its name either.
+- `AuthorizationRequest::redirectHost()` gives the host the access goes to, for the consent page. Redirect addresses and
+  client document hosts are checked more strictly, and control characters are taken out of app names.
+- Requests are limited to 16 KB, and registrations to 60 an hour per address. Client ids are compared exactly.
+
+Requests and answers:
+
+- **`X-Forwarded-Host` is opt-in** (`trust_forwarded_host`, or a `trusted_hosts` list), and malformed hosts get a 400.
+- **`dev: true` in a config that the host name chose** counts only for clients on the machine or its private network.
+- `restMessage()` answers are sent as `application/json`. Exception messages are escaped in HTML answers. An error after
+  `sendFile()` no longer carries the file. A path with control characters is a 404.
+- CSV cells with a backslash before a quote stay whole; `withoutCsvFormulas()` keeps spreadsheets from running texts.
+- `{topCss}`, `{bottomCss}`, `{topJs}` and `{bottomJs}` escape addresses, `json_prettify` its values. Views with a layout send
+  `Vary`.
+- Swoole: `$_SESSION` starts empty at each request, and an exception no longer ends the worker.
+
+Data:
+
+- **SQLite with `dialect: mariadb`:** `PDO::quote()` escapes backslashes as that dialect reads them, `5--1` is 6 as in
+  MariaDB, and very deep JSON is refused.
+- **`FileUpload::safeName()`** gives a random name to store a file under. `image/*` no longer includes SVG.
+- **`Expect2::Recaptcha()` refuses a missing field** unless it is `nullable()` or `required(false)`; new: `hostname()` and
+  `score()`. A fixed date or time no longer stands in for a wrong value.
+- `Mail::getDebug()` leaves the login out. The crawler keeps cookies in memory.
+
+Project: GitHub actions are pinned to commits, and Dependabot raises them. New guide: docs/uploads.md.
+
 ## 2.17.0 (2026-12-23)
 
 - **Sign-in with GitHub and Google uses PKCE** (S256): a code stolen on its way back is worth nothing without the verifier

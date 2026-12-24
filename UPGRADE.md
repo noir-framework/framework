@@ -1,3 +1,40 @@
+# Upgrading to noirapi/framework 2.18
+
+Security fixes. Most apps need no code changes, but some of what follows changes what an app sees. In the submodule
+layout run `composer dump-autoload` after the update: there are new classes. Check:
+
+- **Messages in links** (`?message=...&type=...`) show only when they are signed. An app that sends visitors to another one
+  with a message makes the link with `MessageLink::url()`, with the same `app_secret_key` in both apps
+  (docs/controller.md). Until then, `url_messages: any` in the receiving app shows unsigned ones.
+- **Cookies** set with `$response->addCookie()` go to this host only. If a subdomain, or `www.` next to the bare domain,
+  has to read them, set `cookie_domain: example.com`. Visitors keep what they have until the cookie is set again.
+- **Behind a proxy:** `X-Forwarded-Host` is now read only with `trust_forwarded_host: true`, or when `trusted_hosts` is set
+  (and never from Cloudflare, which keeps the `Host`). If links or redirects show an internal host, let the proxy pass the
+  original `Host` on, or set one of the two and `public_url` (docs/security.md).
+- **`CONFIG` in production:** without it the host name chooses the config, and `dev: true` in it now counts only for
+  clients on the machine or a private network. Set `CONFIG`, and `NOIRAPI_RELEASE=1`.
+- **reCAPTCHA:** a form without the field is now refused. Where it is optional, use `nullable()` or `required(false)`.
+- **Uploads:** `image/*` no longer accepts SVG; name `image/svg+xml` if you want it. Look at what `getFileName()` is used for:
+  files should be stored under `safeName()` (docs/uploads.md).
+- **Rate limits** without APCu and without `rate_limiter.storage` now work, in `temp/rate-limits.sqlite`, so `temp/` must be
+  writable. `totp` allows 5 codes in 15 minutes. Limits of your own should count by `RateLimit::network($clientIp)`.
+- **Sudo mode** ends with `Session::regenerate()`, unless it was granted in the same request.
+- **`restMessage()`** answers have `Content-Type: application/json`. Scripts that parse the text as JSON themselves should
+  check first whether their library now does it (jQuery does).
+- **`MessageException` texts** are escaped in HTML answers, so markup in one shows as text.
+- **CSV files** double a quote after a backslash. `$response->csv_escape = '\\'` brings the old form back.
+- **Apps on SQLite with `dialect: mariadb`:** SQL built with `PDO::quote()` was not safe there. No change is needed, but data
+  written through it may hold single backslashes where the user typed two.
+
+OAuth and MCP servers:
+
+- **The consent page must approve with a POST** from the same site. An approval by link gets an `OAuthError` (403). If the
+  site has several addresses, set `public_url` or `csrf.allowed_origins`.
+- **Show `$request->redirectHost()` on the consent page** (docs/mcp.md, step 3). The app chose its name itself.
+- **Tools left out of `tools()`** can no longer be called. If a hidden tool was used on purpose, list it.
+- `oauth_register` is limited to 60 an hour per address; `rate_limits: {oauth_register: false}` turns that off.
+- On MySQL/MariaDB run `Lib/Mcp/OAuth/schema.mysql.sql` again (re-runnable): client ids are now compared exactly.
+
 # Upgrading to noirapi/framework 2.17
 
 Most apps need no code changes, and the database stays as it is.
