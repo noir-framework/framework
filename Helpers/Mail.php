@@ -269,10 +269,35 @@ class Mail
         }
 
         if ($this->debug) {
-            $this->debug_data = $res->getDebug();
+            $this->debug_data = self::withoutLogin($res->getDebug());
         }
 
         return true;
+    }
+
+    /**
+     * The transcript without the login: what the client sends after AUTH is the user name and password, only encoded.
+     *
+     * @psalm-pure
+     */
+    private static function withoutLogin(string $transcript): string
+    {
+        $lines = explode("\n", $transcript);
+        $login = false;
+        foreach ($lines as $index => $line) {
+            $sent = preg_match('/^\[[^\]]*\] > (.*)$/s', $line, $match) === 1 ? $match[1] : null;
+            if ($sent === null) {
+                // 334 asks for the next part; any other answer ends the login
+                $login = $login && preg_match('/^\[[^\]]*\] < 334/', $line) === 1;
+            } elseif (preg_match('/^AUTH \S+/i', $sent, $command) === 1) {
+                $login = true;
+                $lines[$index] = substr($line, 0, -strlen($sent)) . $command[0] . ($command[0] === $sent ? '' : ' ***');
+            } elseif ($login) {
+                $lines[$index] = substr($line, 0, -strlen($sent)) . '***';
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     /**

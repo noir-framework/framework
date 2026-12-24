@@ -105,6 +105,13 @@ class Cidr implements Schema
             $cidrs[] = $cidr;
         }
 
+        if ($this->required && $cidrs === []) {
+            /** @noinspection UnusedFunctionResultInspection */
+            $context->addError('The mandatory option %path% is empty.', Message::MissingItem);
+
+            return null;
+        }
+
         return $cidrs;
     }
 

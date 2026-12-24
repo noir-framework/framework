@@ -56,6 +56,30 @@ final class FileUploadTest extends TestCase
         self::assertSame('png', $upload->getExtension());
     }
 
+    /**
+     * The content passes as an image, but the name is the browser's: saved under it, a web server may run the file.
+     */
+    public function testSafeName(): void
+    {
+        $upload = FileUpload::validate($this->upload("GIF89a\x01\0\x01\0\0\0\0;<?php echo 1;", 'shell.php', 'image/gif'));
+
+        self::assertTrue($upload->allowedContentType('image/*')->process());
+        self::assertSame('shell.php', $upload->getFileName());
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}\.gif$/D', $upload->safeName());
+        self::assertNotSame($upload->safeName(), $upload->safeName());
+        self::assertStringEndsWith('.bin', FileUpload::validate($this->upload("\0\1", 'a.php', ''))->safeName());
+    }
+
+    public function testSvgIsNotJustAnyImage(): void
+    {
+        $svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+        $upload = $this->upload($svg, 'a.svg', 'image/svg+xml');
+
+        self::assertTrue(FileUpload::validate($upload)->allowedContentType('image/svg+xml')->process());
+        $this->expectException(FileUploadValidation::class);
+        FileUpload::validate($upload)->allowedContentType('image/*')->process();
+    }
+
     public function testWildcardType(): void
     {
         $upload = FileUpload::validate($this->upload((string) base64_decode(self::PNG), 'a.png', ''));

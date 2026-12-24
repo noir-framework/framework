@@ -13,6 +13,18 @@ use Noirapi\Exceptions\FileUploadValidation;
  */
 class FileUpload
 {
+    /** the extension safeName() gives a detected type */
+    public const array EXTENSIONS = [
+        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp', 'image/avif' => 'avif',
+        'image/bmp' => 'bmp', 'image/tiff' => 'tif', 'image/heic' => 'heic', 'image/svg+xml' => 'svg',
+        'application/pdf' => 'pdf', 'application/zip' => 'zip', 'application/gzip' => 'gz', 'application/json' => 'json',
+        'text/plain' => 'txt', 'text/csv' => 'csv', 'audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'video/mp4' => 'mp4',
+        'video/webm' => 'webm', 'application/msword' => 'doc', 'application/vnd.ms-excel' => 'xls',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+        'application/vnd.oasis.opendocument.text' => 'odt', 'application/vnd.oasis.opendocument.spreadsheet' => 'ods',
+    ];
+
     private array $file;
     private ?int $min = null;
     private ?int $max = null;
@@ -180,7 +192,8 @@ class FileUpload
 
     /**
      * Allowed types are checked against the file's content (finfo), never against the
-     * Content-Type the browser sent. "image/*" style wildcards are accepted.
+     * Content-Type the browser sent. "image/*" style wildcards are accepted; SVG, which can hold scripts, has to be
+     * named itself.
      *
      * @return void
      * @throws FileUploadValidation
@@ -192,15 +205,14 @@ class FileUpload
         }
 
         $detected = $this->getContentType();
-
-        foreach ($this->contentTypes as $allowed) {
-            $allowed = strtolower($allowed);
-            if ($allowed === $detected || (str_ends_with($allowed, '/*') && str_starts_with($detected, substr($allowed, 0, -1)))) { //phpcs:ignore
-                return;
-            }
+        $matching = [$detected];
+        if (! str_starts_with($detected, 'image/svg')) {
+            $matching[] = strtok($detected, '/') . '/*';
         }
 
-        throw new FileUploadValidation('Invalid mime type');
+        if (array_intersect($matching, array_map(strtolower(...), $this->contentTypes)) === []) {
+            throw new FileUploadValidation('Invalid mime type');
+        }
     }
 
     /**
@@ -256,6 +268,18 @@ class FileUpload
     }
 
     /**
+     * A new name to store the file under: random, with the extension of the type its content has (`bin` for a type not
+     * in EXTENSIONS). The browser chooses getFileName(): a file named shell.php can begin like an image and pass
+     * allowedContentType(), and in a folder the web server runs PHP in, it would run.
+     */
+    public function safeName(): string
+    {
+        return bin2hex(random_bytes(16)) . '.' . (self::EXTENSIONS[$this->getContentType()] ?? 'bin');
+    }
+
+    /**
+     * The name the browser sent. Show it, but store the file under safeName().
+     *
      * @return string
      *
      * @noinspection PhpUnused

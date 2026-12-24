@@ -143,7 +143,9 @@ class DateTime implements Schema
         $normalized = null;
 
         if ($value !== '') {
-            $normalized = is_string($value) ? \DateTime::createFromFormat($this->format, $value, $this->timeZone) : false;
+            $normalized = is_string($value) && ! str_contains($value, "\0") // which would throw
+                ? \DateTime::createFromFormat($this->format, $value, $this->timeZone)
+                : false;
             // createFromFormat() rolls impossible dates over (2024-02-31 -> 2024-03-02): reject them.
             $errors = \DateTime::getLastErrors();
             if ($errors !== false && $errors['warning_count'] > 0) {
@@ -151,8 +153,10 @@ class DateTime implements Schema
             }
         }
 
-        $normalized = $this->applyFixedDate($normalized);
-        $normalized = $this->applyFixedTime($normalized);
+        // the fixed part goes with a valid value, it does not stand in for a wrong one
+        if ($normalized !== false) {
+            $normalized = $this->applyFixedTime($this->applyFixedDate($normalized));
+        }
 
         if (empty($normalized)) {
             $context->addError("The option %path% expects $this->name to match pattern '$this->format', '" . self::shown($value) . "' given.", Message::PatternMismatch); //phpcs:ignore
@@ -212,10 +216,10 @@ class DateTime implements Schema
      * Overlays $this->date onto $normalized if a fixed date was configured
      * via date(), or falls back to it entirely if $normalized is empty.
      *
-     * @param \DateTime|false|null $normalized
-     * @return \DateTime|false|null
+     * @param \DateTime|null $normalized
+     * @return \DateTime|null
      */
-    private function applyFixedDate(\DateTime|false|null $normalized): \DateTime|false|null
+    private function applyFixedDate(\DateTime|null $normalized): \DateTime|null
     {
         if (empty($this->date)) {
             return $normalized;
@@ -234,10 +238,10 @@ class DateTime implements Schema
      * Overlays $this->time onto $normalized if a fixed time was configured
      * via time(), or falls back to it entirely if $normalized is empty.
      *
-     * @param \DateTime|false|null $normalized
-     * @return \DateTime|false|null
+     * @param \DateTime|null $normalized
+     * @return \DateTime|null
      */
-    private function applyFixedTime(\DateTime|false|null $normalized): \DateTime|false|null
+    private function applyFixedTime(\DateTime|null $normalized): \DateTime|null
     {
         if (! isset($this->time)) {
             return $normalized;

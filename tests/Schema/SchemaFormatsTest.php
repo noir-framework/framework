@@ -8,6 +8,7 @@ use Nette\Schema\Expect;
 use Nette\Schema\Processor;
 use Nette\Schema\Schema;
 use Nette\Schema\ValidationException;
+use Noirapi\Helpers\Schema\Cidr;
 use Noirapi\Helpers\Schema\Date;
 use Noirapi\Helpers\Schema\DateTime;
 use Noirapi\Helpers\Schema\Ip;
@@ -17,6 +18,9 @@ use Noirapi\Helpers\Schema\Url;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one test for all the format schemas
+ */
 final class SchemaFormatsTest extends TestCase
 {
     private static function process(Schema $schema, mixed $value): mixed
@@ -103,6 +107,24 @@ final class SchemaFormatsTest extends TestCase
         self::assertSame('13:45:00', self::process(new Time(), '13:45:00')->format('H:i:s'));
         self::assertSame('2024-01-02 03:04:05', self::process(new DateTime(), '2024-01-02 03:04:05')->format('Y-m-d H:i:s')); //phpcs:ignore
         self::assertSame('02.01.2024', self::process(new DateTime('Y-m-d')->format('d.m.Y'), '2024-01-02'));
+    }
+
+    /**
+     * The fixed part completes a valid value, it does not stand in for a wrong one.
+     */
+    public function testAFixedPartNeedsAValidRest(): void
+    {
+        $schema = static fn (): Schema => new Time()->setDate('2024-01-02', 'Y-m-d')->format('Y-m-d H:i');
+
+        self::assertStringStartsWith('2024-01-02 ', self::process($schema(), '10:30:00'));
+        self::assertTrue(self::fails($schema(), 'garbage'));
+        self::assertTrue(self::fails(new Date(), "2024-01-01\0"));
+    }
+
+    public function testARequiredListIsNotEmpty(): void
+    {
+        self::assertTrue(self::fails(new Cidr(true)->required(), "\n \n"));
+        self::assertSame([], self::process(new Cidr(true), "\n"));
     }
 
     public function testImpossibleDatesAreRejected(): void

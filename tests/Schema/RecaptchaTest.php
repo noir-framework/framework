@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Noirapi\Tests\Schema;
 
+use Nette\Schema\Expect;
 use Nette\Schema\Processor;
 use Nette\Schema\ValidationException;
 use Noirapi\Helpers\Schema\Recaptcha;
@@ -53,6 +54,43 @@ final class RecaptchaTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         new Processor()->process(self::answering($answer)->secret('key')->ip('192.0.2.1'), 'token');
+    }
+
+    /**
+     * A bot does not send the field at all.
+     */
+    public function testAMissingFieldIsRefused(): void
+    {
+        $process = static fn (Recaptcha $captcha): mixed
+            => new Processor()->process(Expect::structure(['captcha' => $captcha])->castTo('array'), []);
+
+        self::assertSame(['captcha' => null], $process(self::answering(false)->secret('key')->nullable()));
+        self::assertSame(['captcha' => null], $process(self::answering(false)->secret('key')->required(false)));
+        $this->expectException(ValidationException::class);
+        $process(self::answering(false)->secret('key'));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function answers(): iterable
+    {
+        yield 'a person here' => ['{"success": true, "hostname": "Example.com", "action": "login", "score": 0.9}', true];
+        yield 'a bot' => ['{"success": true, "hostname": "example.com", "action": "login", "score": 0.1}', false];
+        yield 'another action' => ['{"success": true, "hostname": "example.com", "action": "view", "score": 0.9}', false];
+        yield 'another site' => ['{"success": true, "hostname": "evil.example", "action": "login", "score": 0.9}', false];
+        yield 'v2 has no score' => ['{"success": true, "hostname": "example.com"}', false];
+    }
+
+    #[DataProvider('answers')]
+    public function testHostnameActionAndScore(string $answer, bool $accepted): void
+    {
+        $schema = self::answering($answer)->secret('key')->ip('192.0.2.1')->hostname('example.com')->score(0.5, 'login');
+        if (! $accepted) {
+            $this->expectException(ValidationException::class);
+        }
+
+        self::assertTrue(new Processor()->process($schema, 'token'));
     }
 
     public function testAnArrayIsRefused(): void

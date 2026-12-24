@@ -55,7 +55,8 @@ final class Crawler
         $this->http->setOpt(CURLOPT_FOLLOWLOCATION, true);
         $this->http->setOpt(CURLOPT_MAXREDIRS, 5);
         $this->http->setOpt(CURLOPT_TIMEOUT, (int) ($config['timeout'] ?? 30));
-        $this->http->setCookieJar(sys_get_temp_dir() . '/noirapi-crawl-' . (int) getmypid() . '.cookies');
+        // cookies in memory only: a file would leave the signed-in session for others on this machine
+        $this->http->setOpt(CURLOPT_COOKIEFILE, '');
         $this->http->setHeader('User-Agent', 'noirapi-crawl');
     }
 

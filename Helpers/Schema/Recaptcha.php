@@ -21,11 +21,17 @@ use Override;
  */
 class Recaptcha implements Schema
 {
-    private bool $required = false;
+    /** null: required, unless nullable() */
+    private ?bool $required = null;
     private bool $nullable = false;
 
     private string $secret;
     private string $address;
+
+    /** @var list<string> */
+    private array $hostnames = [];
+    private ?string $action = null;
+    private ?float $minScore = null;
 
     /**
      * @param bool $state
@@ -81,6 +87,32 @@ class Recaptcha implements Schema
     {
 
         $this->address = $address;
+
+        return $this;
+    }
+
+    /**
+     * The hosts the captcha may have been solved on. Without it, a token of any site with the same key passes.
+     *
+     * @psalm-external-mutation-free
+     */
+    public function hostname(string ...$hostnames): self
+    {
+        $this->hostnames = array_values(array_map(strtolower(...), $hostnames));
+
+        return $this;
+    }
+
+    /**
+     * reCAPTCHA v3: the page's action, and the lowest score (0.0 a bot, 1.0 a person) to accept. v3 answers "success"
+     * to bots too, with a low score.
+     *
+     * @psalm-external-mutation-free
+     */
+    public function score(float $min, ?string $action = null): self
+    {
+        $this->minScore = $min;
+        $this->action = $action;
 
         return $this;
     }
@@ -165,7 +197,8 @@ class Recaptcha implements Schema
     public function completeDefault(Context $context): null
     {
 
-        if ($this->required) {
+        // a bot leaves the field out: that must not pass for a solved captcha
+        if ($this->required ?? ! $this->nullable) {
             /** @noinspection UnusedFunctionResultInspection */
             $context->addError('The mandatory option %path% is missing.', Message::MissingItem);
         }
@@ -202,7 +235,22 @@ class Recaptcha implements Schema
         }
 
         // the answer to a refused token has "success" too: it is false there
-        return is_array($res) && ($res['success'] ?? null) === true;
+        return is_array($res) && ($res['success'] ?? null) === true && $this->fits($res);
+    }
+
+    /**
+     * @param array<array-key, mixed> $answer
+     *
+     * @psalm-mutation-free
+     */
+    private function fits(array $answer): bool
+    {
+        $host = $answer['hostname'] ?? null;
+        $score = $answer['score'] ?? null;
+
+        return ($this->hostnames === [] || (is_string($host) && in_array(strtolower($host), $this->hostnames, true)))
+            && ($this->action === null || ($answer['action'] ?? null) === $this->action)
+            && ($this->minScore === null || ((is_float($score) || is_int($score)) && $score >= $this->minScore));
     }
 
     /**
