@@ -1,5 +1,6 @@
 # The development tools are pinned to exact versions in composer.json. Dependabot raises the pins: one pull request a
-# week for all of them together, which CI tests. Runtime dependencies are ranges and stay out of it.
+# week for all of them together, which CI tests. Runtime dependencies are ranges and stay out of it. CI's actions are
+# pinned to commits, as a tag can be moved to other code; the second entry raises those.
 version: 2
 updates:
   - package-ecosystem: composer
@@ -18,3 +19,15 @@ updates:
     commit-message:
       prefix: build
       include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
