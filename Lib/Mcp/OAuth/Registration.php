@@ -11,9 +11,13 @@ namespace Noirapi\Lib\Mcp\OAuth;
  */
 final readonly class Registration
 {
-    /** https://anything, or http://localhost|127.0.0.1|[::1] with any port and path; no fragment. */
-    public const string REDIRECT_URI = '(https://[^\s/?#]+|http://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?)'
-        . '(/[^\s#]*)?';
+    /**
+     * https://host, or http://localhost|127.0.0.1|[::1], with any port and path; no fragment. The host is only letters,
+     * digits, `.`, `_` and `-` (or an IPv6 address): with a `\` or `@` in it, PHP and browsers disagree on which host
+     * it is, and the consent page would show another one than the browser goes to.
+     */
+    public const string REDIRECT_URI = '(https://([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])'
+        . '|http://(localhost|127\.0\.0\.1|\[::1\]))(:\d{1,5})?(/[^\s#\\\\\x00-\x1F\x7F]*)?';
 
     private const array AUTH_METHODS = ['none', 'client_secret_post', 'client_secret_basic'];
 
@@ -48,7 +52,7 @@ final readonly class Registration
         }
         /** @var mixed $sentName */
         $sentName = $metadata['client_name'] ?? '';
-        $name = is_string($sentName) && trim($sentName) !== '' ? mb_substr(trim($sentName), 0, 100) : 'Unnamed app';
+        $name = self::name($sentName) ?? 'Unnamed app';
         $client = $this->store->registerClient($name, $uris, $method);
 
         $answer = [
@@ -82,13 +86,34 @@ final readonly class Registration
             throw new OAuthError('invalid_redirect_uri', 'redirect_uris must list 1 to 5 addresses');
         }
         foreach ($uris as $uri) {
-            if (strlen($uri) > 500 || preg_match('~^' . self::REDIRECT_URI . '$~', $uri) !== 1) {
+            if (strlen($uri) > 500 || ! self::isRedirectUri($uri)) {
                 throw new OAuthError('invalid_redirect_uri', 'A redirect URI must be https, or http on the loopback'
                     . ' address');
             }
         }
 
         return $uris;
+    }
+
+    /**
+     * @psalm-pure
+     */
+    public static function isRedirectUri(string $uri): bool
+    {
+        return preg_match('~^' . self::REDIRECT_URI . '$~D', $uri) === 1;
+    }
+
+    /**
+     * The name an app gives itself, at most 100 characters, or null without one. Control and formatting characters are
+     * left out: some turn the text around them, so a name could look like another on the consent page.
+     *
+     * @psalm-pure
+     */
+    public static function name(mixed $sent): ?string
+    {
+        $name = is_string($sent) ? trim((string) preg_replace('/[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u', ' ', $sent)) : '';
+
+        return $name === '' ? null : mb_substr($name, 0, 100);
     }
 
     /**

@@ -178,7 +178,13 @@ final readonly class Dispatcher
                 : "Header mismatch: Mcp-Name header value '$nameHeader' does not match body value '$name'");
         }
         try {
-            return $this->app->tools($this->account, $this->grant)->call($name, $arguments)->toArray();
+            $provider = $this->app->tools($this->account, $this->grant);
+            // what this connection's list leaves out, it cannot run either
+            if (! array_any($provider->tools(), static fn (Tool $tool): bool => $tool->name === $name)) {
+                throw new UnknownTool($name);
+            }
+
+            return $provider->call($name, $arguments)->toArray();
         } catch (UnknownTool $unknown) {
             throw new McpError(McpError::INVALID_PARAMS, $unknown->getMessage());
         } catch (Throwable $failure) {

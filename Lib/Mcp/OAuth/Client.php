@@ -39,15 +39,17 @@ final readonly class Client
     }
 
     /**
-     * The host the app sends the browser back to (its first redirect URI), for the consent page.
+     * Every host the app may send the browser back to, comma-separated.
+     *
+     * @deprecated 2.18 a consent page shows AuthorizationRequest::redirectHost(), the one this request goes to
      *
      * @psalm-mutation-free
      */
     public function redirectHost(): string
     {
-        $host = parse_url($this->redirectUris[0] ?? '', PHP_URL_HOST);
+        $hosts = array_map(static fn (string $uri): string => (string) parse_url($uri, PHP_URL_HOST), $this->redirectUris);
 
-        return is_string($host) ? $host : '';
+        return implode(', ', array_unique(array_filter($hosts)));
     }
 
     /**
@@ -72,6 +74,10 @@ final readonly class Client
      */
     public function allowsRedirect(string $redirectUri): bool
     {
+        // checked again: it may have been registered before the pattern was this strict
+        if (preg_match('~^https?:~i', $redirectUri) === 1 && ! Registration::isRedirectUri($redirectUri)) {
+            return false;
+        }
         if (in_array($redirectUri, $this->redirectUris, true)) {
             return true;
         }

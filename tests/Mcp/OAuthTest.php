@@ -47,7 +47,7 @@ final class OAuthTest extends TestCase
     {
         $this->app = new TestApplication();
         Mcp::use($this->app);
-        $this->request = Request::fromGlobals(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/', 'HTTP_HOST' => 'app.test',
+        $this->request = Request::fromGlobals(['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'HTTP_HOST' => 'app.test',
             'REMOTE_ADDR' => '10.0.0.1'], [], [], [], [], new TrustedProxies());
     }
 

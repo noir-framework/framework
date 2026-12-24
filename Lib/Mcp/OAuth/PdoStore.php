@@ -104,7 +104,8 @@ final class PdoStore implements Store, HasDeviceStore, EndsReused
             ->select()
             ->fetchObject()
             ->first();
-        if (! is_object($row)) {
+        // the column may compare without case or accents: another URL is another app
+        if (! is_object($row) || (string) $row->client_id !== $clientId) {
             return null;
         }
         /** @var mixed $uris */

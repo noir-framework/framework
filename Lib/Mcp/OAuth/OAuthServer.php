@@ -56,7 +56,7 @@ final class OAuthServer
         $app = self::application();
         $store = $app->store();
 
-        return new Authorization($app->oauth($request), $store, new ClientDocuments($store));
+        return new Authorization($app->oauth($request), $store, new ClientDocuments($store), $request);
     }
 
     public static function tokens(Request $request): Tokens

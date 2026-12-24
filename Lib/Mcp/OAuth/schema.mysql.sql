@@ -20,7 +20,7 @@
 
 CREATE TABLE IF NOT EXISTS `oauth_clients` (
     `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
-    `client_id` varchar(255) NOT NULL COMMENT 'random 32-hex, or a metadata document URL',
+    `client_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'random 32-hex, or a metadata document URL',
     `secret_hash` char(64) DEFAULT NULL COMMENT 'SHA-256 of the secret; null for a public client',
     `auth_method` enum('none', 'client_secret_post', 'client_secret_basic') NOT NULL DEFAULT 'none',
     `name` varchar(100) NOT NULL,
@@ -87,7 +87,8 @@ CREATE TABLE IF NOT EXISTS `oauth_devices` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Tables created before Client ID Metadata Document support (a char(32) client_id, no fetched_at):
-ALTER TABLE `oauth_clients` MODIFY `client_id` varchar(255) NOT NULL;
+-- and before 2.18 (client_id compared without case and accents):
+ALTER TABLE `oauth_clients` MODIFY `client_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
 ALTER TABLE `oauth_clients` ADD COLUMN IF NOT EXISTS `fetched_at` datetime DEFAULT NULL AFTER `approved_at`;
 -- Tables created before 2.5 (no data column):
 ALTER TABLE `oauth_codes` ADD COLUMN IF NOT EXISTS `data` text DEFAULT NULL AFTER `resource`;

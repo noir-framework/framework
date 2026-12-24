@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Mcp\OAuth;
 
 use InvalidArgumentException;
+use Noirapi\Lib\Request;
+use Noirapi\Lib\Security\Csrf;
 use Random\RandomException;
 
 /**
@@ -19,10 +21,17 @@ final readonly class Authorization
     public const int MAX_DATA = 4096;
 
     /**
+     * @param ?Request $http the browser's request (OAuthServer::authorization() gives it): approve() then only
+     *     answers a POST from a page of this site
+     *
      * @psalm-mutation-free
      */
-    public function __construct(private OAuthConfig $config, private Store $store, private ClientDocuments $documents)
-    {
+    public function __construct(
+        private OAuthConfig $config,
+        private Store $store,
+        private ClientDocuments $documents,
+        private ?Request $http = null,
+    ) {
     }
 
     /**
@@ -91,18 +100,16 @@ final readonly class Authorization
      */
     public static function query(string $query): array
     {
-        $fields = [];
+        $values = [];
         foreach (explode('&', $query) as $pair) {
-            if ($pair === '') {
-                continue;
+            if ($pair !== '') {
+                $parts = explode('=', $pair, 2);
+                // appended in place: copying the list for each value would make a small body cost seconds
+                $values[urldecode($parts[0])][] = urldecode($parts[1] ?? '');
             }
-            $parts = explode('=', $pair, 2);
-            $key = urldecode($parts[0]);
-            $value = urldecode($parts[1] ?? '');
-            $fields[$key] = isset($fields[$key]) ? [...(array) $fields[$key], $value] : $value;
         }
 
-        return $fields;
+        return array_map(static fn (array $list): string|array => count($list) === 1 ? $list[0] : $list, $values);
     }
 
     /**
@@ -120,13 +127,13 @@ final readonly class Authorization
         foreach ($values as $value) {
             foreach (explode(' ', $value) as $url) {
                 $url = rtrim($url, '/');
-                if ($url !== '' && ! in_array($url, $urls, true)) {
-                    $urls[] = $url;
+                if ($url !== '') {
+                    $urls[$url] = true; // a key, so a long list costs no more than its length
                 }
             }
         }
 
-        return $urls;
+        return array_map(strval(...), array_keys($urls));
     }
 
     /**
@@ -158,7 +165,8 @@ final readonly class Authorization
      *
      * @param array<array-key, mixed> $data JSON-serialisable, at most MAX_DATA bytes as JSON
      * @throws RandomException
-     * @throws OAuthError when $scope is not within the requested scope
+     * @throws OAuthError when $scope is not within the requested scope, or the browser's request is not a POST from
+     *     a page of this site (403): another site could otherwise approve its own app for whoever opens it
      * @throws InvalidArgumentException when $data is not JSON-serialisable or too large
      */
     public function approve(
@@ -167,6 +175,7 @@ final readonly class Authorization
         ?string $scope = null,
         array $data = [],
     ): string {
+        $this->checkAnswer();
         Consent::checkData($data);
         $granted = new Consent($this->config)->narrowed($request->scope, $scope);
         $code = bin2hex(random_bytes(32));
@@ -182,6 +191,22 @@ final readonly class Authorization
         $this->store->clientApproved($request->client->id);
 
         return $this->back($request->redirectUri, ['code' => $code, 'state' => $request->state]);
+    }
+
+    /**
+     * @throws OAuthError
+     */
+    private function checkAnswer(): void
+    {
+        if ($this->http === null) {
+            return;
+        }
+        $origin = rtrim(strtolower((string) $this->http->getHeader('Origin')), '/');
+        $own = $this->http->csrfVerified || Csrf::isSameOrigin($this->http)
+            || $origin === Csrf::origin($this->config->issuer);
+        if ($this->http->method !== 'POST' || ! $own) {
+            throw new OAuthError('invalid_request', 'Answer with the form on this page', 403);
+        }
     }
 
     /**

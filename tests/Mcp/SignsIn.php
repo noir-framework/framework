@@ -30,7 +30,7 @@ trait SignsIn
         $this->app = new TestApplication(['api' => '/api/']);
         OAuthServer::use(null);
         Mcp::use($this->app);
-        $this->request = Request::fromGlobals(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/', 'HTTP_HOST' => 'app.test',
+        $this->request = Request::fromGlobals(['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'HTTP_HOST' => 'app.test',
             'REMOTE_ADDR' => '10.0.0.1'], [], [], [], [], new TrustedProxies());
     }
 

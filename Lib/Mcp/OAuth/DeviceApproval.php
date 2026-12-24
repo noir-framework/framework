@@ -44,7 +44,7 @@ final readonly class DeviceApproval
      */
     public function pending(Request $request, mixed $userCode): ?DeviceRequest
     {
-        RateLimit::for(self::RATE_LIMIT)->check($request->clientIp);
+        RateLimit::for(self::RATE_LIMIT)->check(RateLimit::network($request->clientIp));
         $normalized = is_string($userCode) ? DeviceAuthorization::normalize($userCode) : null;
         if ($normalized === null) {
             return null;

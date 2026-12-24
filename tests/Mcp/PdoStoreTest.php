@@ -83,6 +83,8 @@ final class PdoStoreTest extends TestCase
         self::assertSame($document->id, $store->saveDocumentClient('https://d.example/m.json', 'Doc 2', [])->id);
         self::assertSame('Doc 2', $store->client('https://d.example/m.json')?->name);
 
+        self::assertNull($store->client('https://d.example/M.json'), 'another URL');
+
         $code = ['client' => $client->id, 'subject' => '42', 'redirect_uri' => 'https://a.example/cb',
             'challenge' => 'c', 'scope' => 's', 'resource' => 'https://r.test/mcp'];
         $store->addCode('h1', $code, 300);

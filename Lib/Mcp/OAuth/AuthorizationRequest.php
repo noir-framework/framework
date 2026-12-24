@@ -32,6 +32,19 @@ final readonly class AuthorizationRequest
     }
 
     /**
+     * The host the code goes to when the user approves, for the consent page: show it, since the app chose its name
+     * itself. Without a host (an app's own scheme) the whole address.
+     *
+     * @psalm-mutation-free
+     */
+    public function redirectHost(): string
+    {
+        $host = parse_url($this->redirectUri, PHP_URL_HOST);
+
+        return is_string($host) && $host !== '' ? $host : $this->redirectUri;
+    }
+
+    /**
      * The resource URLs the tokens will be for.
      *
      * @return list<string>

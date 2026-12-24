@@ -128,13 +128,15 @@ final readonly class Server
     }
 
     /**
-     * The 429 answer when rate limit $name (if the config defines it) refuses $key, else null.
+     * The 429 answer when rate limit $name (from the config, else RateLimit::DEFAULTS; none without either, or with
+     * `false` in the config) refuses $key, else null.
      */
     public static function limited(Response $response, string $name, string $key): ?Response
     {
         /** @var mixed $limits */
         $limits = Config::get('rate_limits');
-        if (! is_array($limits) || ! isset($limits[$name])) {
+        $limit = (is_array($limits) ? $limits[$name] ?? null : null) ?? RateLimit::DEFAULTS[$name] ?? false;
+        if ($limit === false) {
             return null;
         }
         $result = RateLimit::for($name)->hit($key);

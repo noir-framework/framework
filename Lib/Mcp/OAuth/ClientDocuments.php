@@ -34,7 +34,9 @@ final readonly class ClientDocuments
     }
 
     /**
-     * Whether $clientId is a metadata document URL: https, a host, a path, no fragment, user or port.
+     * Whether $clientId is a metadata document URL: https, a host, a path, no fragment, user or port. The host is a
+     * plain DNS name: curl decodes `%2e` and foreign letters, and would then look up another name than the one the
+     * address was pinned for.
      *
      * @psalm-pure
      */
@@ -43,7 +45,7 @@ final readonly class ClientDocuments
         $parts = parse_url($clientId);
 
         return is_array($parts) && strlen($clientId) <= 255 && ($parts['scheme'] ?? '') === 'https'
-            && ($parts['host'] ?? '') !== '' && ($parts['path'] ?? '/') !== '/' && ! isset($parts['fragment'])
+            && preg_match('/^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/iD', $parts['host'] ?? '') === 1 && ($parts['path'] ?? '/') !== '/' && ! isset($parts['fragment'])
             && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['port']);
     }
 
@@ -94,15 +96,14 @@ final readonly class ClientDocuments
         }
         $valid = is_array($uris) ? array_values(array_filter(
             $uris,
-            static fn (mixed $uri): bool => is_string($uri) && preg_match('~^' . Registration::REDIRECT_URI . '$~', $uri) === 1,
+            static fn (mixed $uri): bool => is_string($uri) && Registration::isRedirectUri($uri),
         )) : [];
         if ($valid === [] || count($valid) !== count((array) $uris) || count($valid) > 10) {
             throw new OAuthError('invalid_client', 'The client metadata document has no valid redirect_uris.');
         }
-        $name = is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 100) : (string) parse_url($url, PHP_URL_HOST);
 
         /** @var list<string> $valid */
-        return [$name, $valid];
+        return [Registration::name($name) ?? (string) parse_url($url, PHP_URL_HOST), $valid];
     }
 
     /**
@@ -124,6 +125,7 @@ final readonly class ClientDocuments
         $handle = curl_init($url);
         curl_setopt_array($handle, [
             CURLOPT_RESOLVE           => [$host . ':443:' . $pinned],
+            CURLOPT_PROXY             => '', // a proxy from the environment would look the name up itself
             CURLOPT_PROTOCOLS_STR     => 'https',
             CURLOPT_FOLLOWLOCATION    => false,
             CURLOPT_CONNECTTIMEOUT_MS => 3000,

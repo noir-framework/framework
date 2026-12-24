@@ -10,7 +10,8 @@ namespace Noirapi\Lib\Mcp;
 interface ToolProvider
 {
     /**
-     * The tools, in a fixed order (the spec asks for a deterministic tools/list).
+     * The tools this connection may use, in a fixed order (the spec asks for a deterministic tools/list). A tool left
+     * out cannot be called either.
      *
      * @return list<Tool>
      */

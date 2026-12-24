@@ -67,7 +67,8 @@ final class ServerTest extends McpTestCase
         $call = self::decode($this->modern('tools/call', ['name' => 'connection', 'arguments' => []]))['result'];
         self::assertSame(['subject' => '1', 'scope' => 'tools', 'client' => 'Test app'], $call['structuredContent']);
 
-        // A connection approved for another scope only: the provider leaves the scoped tool out.
+        // A connection approved for another scope only: the provider leaves the scoped tool out, and it can't be called
+        // by name either (TestTools::call() itself would run it).
         $token = bin2hex(random_bytes(32));
         $this->app->memory->createGrant(
             1,
@@ -81,6 +82,10 @@ final class ServerTest extends McpTestCase
         );
         $narrow = $this->modern('tools/list', [], ['Authorization' => 'Bearer ' . $token]);
         self::assertSame(['echo', 'refuse', 'crash'], array_column(self::decode($narrow)['result']['tools'], 'name'));
+
+        $called = $this->modern('tools/call', ['name' => 'connection', 'arguments' => []], ['Authorization' => 'Bearer ' . $token]);
+        self::assertArrayNotHasKey('result', self::decode($called));
+        self::assertSame(-32602, self::decode($called)['error']['code']);
     }
 
     public function testToolFailuresAreResults(): void
