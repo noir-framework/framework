@@ -162,6 +162,36 @@ final class SessionTest extends TestCase
         self::assertSame(10, SudoMode::remaining(0));
     }
 
+    /**
+     * The next account to sign in on the session must not inherit what the one before confirmed.
+     */
+    public function testSudoEndsWithASignIn(): void
+    {
+        SudoMode::grant();
+        Session::regenerate();
+
+        self::assertFalse(SudoMode::isActive());
+    }
+
+    #[RunInSeparateProcess]
+    public function testSudoGrantedInThisRequestStays(): void
+    {
+        ini_set('session.cache_limiter', '');
+        ini_set('session.save_path', sys_get_temp_dir());
+        ob_start();
+        Session::start();
+        SudoMode::grant();
+        Session::regenerate();
+        $kept = SudoMode::isActive();
+        SudoMode::regenerated('another request', (string) session_id());
+        $ended = ! SudoMode::isActive();
+        session_destroy();
+        ob_end_clean();
+
+        self::assertTrue($kept);
+        self::assertTrue($ended);
+    }
+
     public function testSudoRevokeAndLegacyFlag(): void
     {
         SudoMode::grant();

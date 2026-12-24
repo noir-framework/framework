@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Noirapi\Lib;
 
+use Noirapi\Auth\SudoMode;
 use Noirapi\Config;
 use Noirapi\Lib\Security\Csrf;
 use Noirapi\Lib\Session\SessionAge;
+use Noirapi\Lib\Session\SessionHandlerFactory;
 
 use function is_array;
 use function is_bool;
@@ -32,6 +34,17 @@ class Session
 {
     /** Session keys holding per-session secrets, dropped by regenerate(). */
     public const array ROTATED_KEYS = [Csrf::SESSION_KEY];
+
+    /**
+     * Stores sessions where the config's `session.driver` says, if it is set. The Kernel calls it at boot.
+     */
+    public static function useConfiguredHandler(): void
+    {
+        $config = Config::get('session');
+        if (is_array($config) && isset($config['driver'])) {
+            session_set_save_handler(SessionHandlerFactory::create($config), true);
+        }
+    }
 
     /**
      * Starts the session with strict mode, cookie-only IDs and the cookie settings from
@@ -104,15 +117,18 @@ class Session
     /**
      * New session ID, same data. Call it on login, logout and any privilege change, so a
      * session ID fixed or leaked before cannot ride along. Per-session secrets (the CSRF
-     * token) are dropped and re-created on next use, and the `session.max_age` clock starts again.
+     * token) are dropped and re-created on next use, the `session.max_age` clock starts again, and a SudoMode grant of
+     * an earlier request ends.
      *
      * @return void
      */
     public static function regenerate(): void
     {
+        $from = (string) session_id();
         if (session_status() === PHP_SESSION_ACTIVE && ! headers_sent()) {
             session_regenerate_id(true);
         }
+        SudoMode::regenerated($from, (string) session_id());
 
         foreach (self::ROTATED_KEYS as $key) {
             unset($_SESSION[$key]);

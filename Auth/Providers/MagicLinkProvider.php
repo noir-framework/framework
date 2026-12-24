@@ -14,6 +14,7 @@ use Noirapi\Lib\RateLimit\RateLimit;
 use Noirapi\Lib\Security\Signer;
 use Override;
 use RuntimeException;
+use SensitiveParameter;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 use function count;
@@ -32,7 +33,10 @@ use function is_string;
  *     $magic = $authManager->getMagicLinkProvider();
  *
  *     // "email me a link"
- *     $magic->send($email, $name, fingerprint: (string) $user->last_login_at, clientIp: $request->clientIp);
+ *     $magic->throttle($email, $request->clientIp);      // before looking the user up
+ *     if ($user !== null) {
+ *         $magic->sendEmail($user->email, $user->name, $magic->issue($user->email, (string) $user->last_login_at));
+ *     }
  *
  *     // GET /auth/magic-link/{token}
  *     $email = $magic->verify($token, fn (string $email): ?string => $users->lastLoginAt($email));
@@ -59,6 +63,7 @@ readonly class MagicLinkProvider implements AuthProviderInterface
      * @psalm-mutation-free
      */
     public function __construct(
+        #[SensitiveParameter]
         private string $mailDsn,
         private string $mailFrom,
         private string $appUrl,
@@ -115,7 +120,7 @@ readonly class MagicLinkProvider implements AuthProviderInterface
      * @param Closure(string): ?string $fingerprint the user's current fingerprint, null when no such user
      * @throws ConfigException without app_secret_key
      */
-    public function verify(string $token, Closure $fingerprint, ?int $now = null): ?string
+    public function verify(#[SensitiveParameter] string $token, Closure $fingerprint, ?int $now = null): ?string
     {
         $parts = explode('.', $token);
         if (count($parts) !== 2) {
@@ -149,14 +154,31 @@ readonly class MagicLinkProvider implements AuthProviderInterface
      *
      * @psalm-mutation-free
      */
-    public function url(string $token): string
+    public function url(#[SensitiveParameter] string $token): string
     {
         return rtrim($this->appUrl, '/') . '/' . trim($this->path, '/') . '/' . $token;
     }
 
     /**
-     * Issues a token and emails the link, rate-limited per email and per client IP by the
-     * `magic_link` limit (default 3 per 15 minutes).
+     * Counts a request for a link against the `magic_link` limit (default 3 per 15 minutes), per client IP and then
+     * per email, so that an address already refused does not use up another person's links. Call it before looking the
+     * user up, then sendEmail() with a token of issue(): were only the known emails counted, the answers would tell
+     * which emails have accounts.
+     *
+     * @throws TooManyRequestsException
+     * @throws ConfigException
+     */
+    public function throttle(string $email, string $clientIp = ''): void
+    {
+        $limiter = RateLimit::for('magic_link');
+        if ($clientIp !== '') {
+            $limiter->check('ip:' . RateLimit::network($clientIp));
+        }
+        $limiter->check('email:' . self::normalize($email));
+    }
+
+    /**
+     * throttle(), then issues a token and emails the link.
      *
      * @throws TooManyRequestsException
      * @throws ConfigException
@@ -164,12 +186,7 @@ readonly class MagicLinkProvider implements AuthProviderInterface
      */
     public function send(string $toEmail, string $toName, string $fingerprint, string $clientIp = ''): void
     {
-        $limiter = RateLimit::for('magic_link');
-        $limiter->check('email:' . self::normalize($toEmail));
-        if ($clientIp !== '') {
-            $limiter->check('ip:' . $clientIp);
-        }
-
+        $this->throttle($toEmail, $clientIp);
         $this->sendEmail($toEmail, $toName, $this->issue($toEmail, $fingerprint), intdiv($this->ttl, 60));
     }
 
@@ -182,6 +199,7 @@ readonly class MagicLinkProvider implements AuthProviderInterface
     public function sendEmail(
         string $toEmail,
         string $toName,
+        #[SensitiveParameter]
         string $token,
         int $ttlMinutes = 15,
     ): void {

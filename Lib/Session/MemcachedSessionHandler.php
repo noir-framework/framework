@@ -54,6 +54,13 @@ class MemcachedSessionHandler extends AbstractSessionHandler
         return $this->memcached->set($this->prefix . $id, $data, $this->ttl);
     }
 
+    #[Override]
+    protected function doUpdate(string $id, string $data): bool
+    {
+        return $this->memcached->replace($this->prefix . $id, $data, $this->ttl)
+            || $this->memcached->getResultCode() === Memcached::RES_NOTSTORED;
+    }
+
     /**
      */
     #[Override]

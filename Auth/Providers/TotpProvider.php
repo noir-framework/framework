@@ -12,6 +12,7 @@ use Override;
 use RobThree\Auth\Providers\Qr\BaconQrCodeProvider;
 use RobThree\Auth\TwoFactorAuth;
 use RobThree\Auth\TwoFactorAuthException;
+use SensitiveParameter;
 
 /**
  * TOTP (Time-based One-Time Password) provider wrapping RobThree\Auth (robthree/twofactorauth ^3,
@@ -30,7 +31,7 @@ use RobThree\Auth\TwoFactorAuthException;
  * Window guidelines (each unit = 30 s):
  *   Login verification  → window = 2  (±1 min, tight)
  *   Setup confirmation  → window = 20 (±10 min, allows slow setup)
- *   Disable / sudo      → window = 10 (±5 min)
+ *   Disable / sudo      → window = 2: a wider one accepts more codes at once, so guessing is easier
  *
  * @psalm-api
  */
@@ -100,7 +101,7 @@ class TotpProvider implements AuthProviderInterface
      * @throws TwoFactorAuthException
      * @noinspection PhpUnused
      */
-    public function getQRCodeUri(string $accountName, string $secret): string
+    public function getQRCodeUri(string $accountName, #[SensitiveParameter] string $secret): string
     {
         return $this->tfa->getQRCodeImageAsDataUri($accountName, $secret);
     }
@@ -113,20 +114,32 @@ class TotpProvider implements AuthProviderInterface
      * @param int $window Clock-drift tolerance in 30-second steps.
      * @return bool
      */
-    public function verify(string $storedSecret, string $code, int $window = 2): bool
-    {
-        return $this->tfa->verifyCode($storedSecret, $code, $window);
+    public function verify(
+        #[SensitiveParameter]
+        string $storedSecret,
+        #[SensitiveParameter]
+        string $code,
+        int $window = 2,
+    ): bool {
+        // the codes of an empty secret are the same for everyone
+        return $storedSecret !== '' && $this->tfa->verifyCode($storedSecret, $code, $window);
     }
 
     /**
      * verify(), counting the attempt against the `totp` rate limit for $key (e.g. the user id):
-     * by default 5 a minute, then blocked for 15 minutes after 3 refusals.
+     * by default 5 in 15 minutes.
      *
      * @throws TooManyRequestsException
      * @throws ConfigException
      */
-    public function verifyThrottled(string $storedSecret, string $code, string $key, int $window = 2): bool
-    {
+    public function verifyThrottled(
+        #[SensitiveParameter]
+        string $storedSecret,
+        #[SensitiveParameter]
+        string $code,
+        string $key,
+        int $window = 2,
+    ): bool {
         RateLimit::for('totp')->check($key);
 
         return $this->verify($storedSecret, $code, $window);
@@ -143,7 +156,9 @@ class TotpProvider implements AuthProviderInterface
      * @throws ConfigException
      */
     public function verifyOnce(
+        #[SensitiveParameter]
         string $storedSecret,
+        #[SensitiveParameter]
         string $code,
         string $key,
         ?int $lastStep,
@@ -152,7 +167,7 @@ class TotpProvider implements AuthProviderInterface
         RateLimit::for('totp')->check($key);
 
         $step = 0;
-        $matches = $this->tfa->verifyCode($storedSecret, $code, $window, null, $step);
+        $matches = $storedSecret !== '' && $this->tfa->verifyCode($storedSecret, $code, $window, null, $step);
 
         return $matches && $step > ($lastStep ?? 0) ? $step : null;
     }

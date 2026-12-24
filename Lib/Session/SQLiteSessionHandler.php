@@ -94,6 +94,17 @@ class SQLiteSessionHandler extends AbstractSessionHandler
     }
 
     /**
+     * @noinspection SqlResolve
+     * @noinspection SqlNoDataSourceInspection
+     */
+    #[Override]
+    protected function doUpdate(string $id, string $data): bool
+    {
+        return $this->pdo->prepare('UPDATE sessions SET data = ?, last_activity = ? WHERE id = ?')
+            ->execute([$data, time(), $id]);
+    }
+
+    /**
      * @param string $id
      * @return bool
      * @noinspection SqlResolve

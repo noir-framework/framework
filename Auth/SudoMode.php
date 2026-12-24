@@ -30,10 +30,14 @@ class SudoMode
     private const string KEY = 'sudo_granted';
     private const string UNTIL = 'sudo_until';
 
+    /** the session ID grant() was called for in this request */
+    private static ?string $grantedHere = null;
+
     public static function grant(?int $ttl = null, ?int $now = null): void
     {
         $ttl ??= self::ttl();
 
+        self::$grantedHere = session_id() ?: null;
         Session::set(self::KEY, null, true);
         Session::set(self::UNTIL, null, ($now ?? time()) + max(0, $ttl));
     }
@@ -61,6 +65,22 @@ class SudoMode
     {
         Session::remove(self::KEY);
         Session::remove(self::UNTIL);
+    }
+
+    /**
+     * Session::regenerate() moved the session from ID $from to $newId. That marks a sign-in, and an elevation belongs to
+     * the account that confirmed it, so an earlier one ends. One granted in this very request stays: an app may grant
+     * first and take the new ID after.
+     */
+    public static function regenerated(string $from, string $newId): void
+    {
+        if (self::$grantedHere !== null && self::$grantedHere === $from) {
+            self::$grantedHere = $newId;
+
+            return;
+        }
+
+        self::revoke();
     }
 
     /**

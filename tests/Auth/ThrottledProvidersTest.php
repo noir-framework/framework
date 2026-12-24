@@ -50,6 +50,55 @@ final class ThrottledProvidersTest extends TestCase
         self::assertNull($provider->verify('nobody@b.test', 'secret'));
     }
 
+    public function testAnAccountWithoutAPasswordRefusesAll(): void
+    {
+        $provider = new PasswordProvider(static fn (): array => ['password' => '', 'name' => null, 'avatar_url' => null]);
+
+        self::assertNull($provider->verify('ann@b.test', ''));
+    }
+
+    /**
+     * A database that takes `é` for `e` finds one account by many spellings: they share its limit.
+     */
+    public function testSpellingsOfOneEmailShareTheLimit(): void
+    {
+        Config::set('rate_limits', ['login_email' => ['limit' => 2, 'per' => 86400]]);
+        $account = ['password' => password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4]), 'name' => null, 'avatar_url' => null];
+        $provider = new PasswordProvider(static fn (): array => $account);
+
+        $provider->verifyThrottled('ánn@b.test', 'x', '192.0.2.1');
+        $provider->verifyThrottled('ànn@b.test', 'x', '192.0.2.2');
+        $this->expectException(TooManyRequestsException::class);
+        $provider->verifyThrottled('ânn@b.test', 'x', '192.0.2.3');
+    }
+
+    public function testAnIpv6NetworkIsOneClient(): void
+    {
+        Config::set('rate_limits', ['login' => ['limit' => 2, 'per' => 86400]]);
+
+        self::passwords()->verifyThrottled('a@b.test', 'x', '2001:db8:1:2::1');
+        self::passwords()->verifyThrottled('b@b.test', 'x', '2001:db8:1:2:ffff::2');
+        self::passwords()->verifyThrottled('b@b.test', 'x', '2001:db8:1:3::1');
+        $this->expectException(TooManyRequestsException::class);
+        self::passwords()->verifyThrottled('c@b.test', 'x', '2001:db8:1:2::3');
+    }
+
+    public function testTotpRefusesAnEmptySecret(): void
+    {
+        $totp = new TotpProvider('App');
+        $code = new TwoFactorAuth(new BaconQrCodeProvider(format: 'svg'), 'App')->getCode('');
+
+        self::assertFalse($totp->verify('', $code));
+        self::assertNull($totp->verifyOnce('', $code, 'user:1', null));
+    }
+
+    public function testTotpDefaultLimitHasNoSteadyRate(): void
+    {
+        $limit = RateLimit::DEFAULTS['totp'];
+
+        self::assertLessThanOrEqual(1000, $limit['limit'] * 86400 / $limit['per'], 'guesses a day');
+    }
+
     public function testUnknownEmailsCostAsMuchAsRealHashes(): void
     {
         // the dummy must keep up with PHP's default, or the response time tells unknown e-mails apart

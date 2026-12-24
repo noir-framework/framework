@@ -27,6 +27,9 @@ use function is_numeric;
  */
 final class PdoRateLimitStore implements BlockStore
 {
+    /** the id column's length */
+    private const int MAX_ID = 191;
+
     private bool $tableReady = false;
     /** @var Closure(): int */
     private Closure $clock;
@@ -79,6 +82,7 @@ final class PdoRateLimitStore implements BlockStore
     {
         $pdo = $this->connection();
         $now = $this->now();
+        $key = self::rowId($key);
 
         $pdo->prepare("DELETE FROM $this->table WHERE id = ? AND reset_at <= ?")->execute([$key, $now]);
         $pdo->prepare($this->insertIgnore())->execute([$key, 0, $now + $interval]);
@@ -90,13 +94,14 @@ final class PdoRateLimitStore implements BlockStore
 
         $row = $this->row($key);
 
-        return [$row['hits'] ?? 1, $row['reset_at'] ?? $now + $interval];
+        // no row although it was just written: not counted, so not allowed
+        return [$row['hits'] ?? $limit + 1, $row['reset_at'] ?? $now + $interval];
     }
 
     #[Override]
     public function blockedUntil(string $key): ?int
     {
-        $row = $this->row('block:' . $key);
+        $row = $this->row(self::rowId('block:' . $key));
 
         return $row === null || $row['reset_at'] <= $this->now() ? null : $row['reset_at'];
     }
@@ -105,8 +110,19 @@ final class PdoRateLimitStore implements BlockStore
     public function block(string $key, int $until): void
     {
         $pdo = $this->connection();
-        $pdo->prepare("DELETE FROM $this->table WHERE id = ?")->execute(['block:' . $key]);
-        $pdo->prepare($this->insertIgnore())->execute(['block:' . $key, 0, $until]);
+        $id = self::rowId('block:' . $key);
+        $pdo->prepare("DELETE FROM $this->table WHERE id = ?")->execute([$id]);
+        $pdo->prepare($this->insertIgnore())->execute([$id, 0, $until]);
+    }
+
+    /**
+     * $key as the id column holds it: a long one ends in its hash, since MySQL would cut it and never find it again.
+     *
+     * @psalm-pure
+     */
+    private static function rowId(string $key): string
+    {
+        return strlen($key) <= self::MAX_ID ? $key : mb_strcut($key, 0, 100, 'UTF-8') . ':' . hash('sha256', $key);
     }
 
     /**

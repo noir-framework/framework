@@ -137,6 +137,28 @@ final class MagicLinkTest extends TestCase
         $provider->send('A@B.test', 'Ann', 'fp', '5.6.7.8');
     }
 
+    /**
+     * One address asking again and again uses up its own limit, not the links of everyone it names.
+     */
+    public function testARefusedAddressSparesTheEmail(): void
+    {
+        $provider = self::provider();
+        foreach (['x@b.test', 'y@b.test', 'z@b.test'] as $email) {
+            $provider->throttle($email, '2001:db8::1');
+        }
+        for ($i = 2; $i < 7; $i++) {
+            try {
+                $provider->throttle('ann@b.test', '2001:db8::' . $i);
+                self::fail('accepted');
+            } catch (TooManyRequestsException) {
+                // the same /64
+            }
+        }
+
+        $provider->throttle('ann@b.test', '192.0.2.1');
+        $this->addToAssertionCount(1);
+    }
+
     public function testFromConfig(): void
     {
         $manager = AuthManager::fromConfig(

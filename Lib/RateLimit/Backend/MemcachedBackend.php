@@ -59,6 +59,8 @@ final class MemcachedBackend implements Backend
         if ($this->memcached === null) {
             [$host, $port] = explode(':', $this->server) + [1 => '11211'];
             $this->memcached = new Memcached();
+            // the library's counters need it, and refuse to work without
+            $this->memcached->setOption(Memcached::OPT_BINARY_PROTOCOL, true);
             $this->memcached->addServer($host, (int) $port);
         }
 

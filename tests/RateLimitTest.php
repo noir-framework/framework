@@ -10,6 +10,7 @@ use Noirapi\Exceptions\TooManyRequestsException;
 use Noirapi\Lib\PDO\Connector;
 use Noirapi\Lib\RateLimit\Limiter;
 use Noirapi\Lib\RateLimit\RateLimit;
+use Noirapi\Lib\RateLimit\Storage;
 use Noirapi\Lib\RateLimit\Store\PdoRateLimitStore;
 use PDO;
 use PHPUnit\Framework\Attributes\After;
@@ -53,6 +54,44 @@ final class RateLimitTest extends TestCase
         self::assertTrue($limiter->hit('5.6.7.8')->allowed, 'keys are counted separately');
 
         self::assertCount(4, Limiter::$recent);
+    }
+
+    public function testAddressesCountByNetwork(): void
+    {
+        self::assertSame('192.0.2.7', RateLimit::network('192.0.2.7'));
+        self::assertSame('192.0.2.7', RateLimit::network('::ffff:192.0.2.7'));
+        self::assertSame('2001:db8:1:2::/64', RateLimit::network('2001:db8:1:2:3:4:5:6'));
+        self::assertSame('', RateLimit::network(''));
+    }
+
+    /**
+     * Under PHP-FPM, counters in memory end with each request: without APCu a file has to hold them.
+     */
+    public function testTheAutomaticStorageOutlivesARequest(): void
+    {
+        self::assertContains(Storage::automatic('fpm-fcgi'), ['apcu', 'sqlite']);
+
+        $file = sys_get_temp_dir() . '/noirapi-limits-' . bin2hex(random_bytes(4)) . '.sqlite';
+        try {
+            self::assertSame(1, Storage::sqliteStore($file)->hit('a', 5, 60)[0]);
+            self::assertSame(2, Storage::sqliteStore($file)->hit('a', 5, 60)[0], 'another request');
+        } finally {
+            array_map(unlink(...), glob($file . '*') ?: []);
+        }
+    }
+
+    public function testLongKeysAreKeptApart(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $store = new PdoRateLimitStore(static fn (): PDO => $pdo);
+        $long = str_repeat('a', 300);
+        $store->hit($long . '1', 5, 60);
+
+        self::assertSame(2, $store->hit($long . '1', 5, 60)[0]);
+        self::assertSame(1, $store->hit($long . '2', 5, 60)[0]);
+        self::assertSame(191, max(191, (int) $pdo->query('SELECT MAX(LENGTH(id)) FROM rate_limits')->fetchColumn()));
+        $store->block($long, $store->now() + 60);
+        self::assertNotNull($store->blockedUntil($long));
     }
 
     public function testCheckThrows(): void

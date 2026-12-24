@@ -18,4 +18,10 @@ class ThrottledController extends Controller
     {
         return $this->response->setBody('ok');
     }
+
+    #[RateLimited('session', key: RateLimited::KEY_SESSION)]
+    public function perSession(): Response
+    {
+        return $this->response->setBody('ok');
+    }
 }

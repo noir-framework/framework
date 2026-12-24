@@ -11,6 +11,7 @@ use Noirapi\Lib\Console\Output;
 use Noirapi\Lib\Http\IpRange;
 use Noirapi\Lib\Http\TrustedHosts;
 use Noirapi\Lib\Http\TrustedProxies;
+use Noirapi\Lib\RateLimit\Storage;
 use Noirapi\Lib\Security\MessageLink;
 use Noirapi\Lib\Security\Signer;
 use Override;
@@ -169,6 +170,8 @@ final class ConfigCheck implements Command
         $storage = Config::get('rate_limiter.storage');
 
         return match (true) {
+            $storage === null && Storage::automatic('fpm') === 'memory' => 'without apcu or pdo_sqlite nothing is '
+                . 'limited under PHP-FPM; set rate_limiter.storage',
             $storage === 'apcu' && ! extension_loaded('apcu') => 'storage apcu needs the apcu extension',
             $storage === 'memcached' && ! extension_loaded('memcached') => 'storage memcached needs the memcached extension', //phpcs:ignore
             $storage === 'pdo' && Config::get('db') === null => 'storage pdo needs a db connection',

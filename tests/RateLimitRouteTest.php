@@ -51,6 +51,33 @@ final class RateLimitRouteTest extends TestCase
         self::assertSame('rate_limit', $json->getRawBody()['error']);
     }
 
+    /**
+     * A client that sends no cookie gets a new session each time, so the session can't be what is counted.
+     */
+    public function testANewSessionCountsByAddress(): void
+    {
+        Config::set('rate_limiter', ['storage' => 'memory']);
+        Config::set('rate_limits', ['session' => ['limit' => 1, 'per' => 60]]);
+        FakeAppRoute::$routes = static function (RouteCollector $routes): void {
+            $routes->get('/session', [ThrottledController::class, 'perSession']);
+        };
+        $server = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/session', 'REMOTE_ADDR' => '10.0.0.1'];
+        $status = static function (string $id, bool $cookie) use ($server): int {
+            session_id($id);
+
+            return Route::fromGlobals($server, [], [], [], $cookie ? [(string) session_name() => $id] : [])->serve()->getStatus();
+        };
+
+        try {
+            self::assertSame(200, $status('new1', false));
+            self::assertSame(429, $status('new2', false));
+            self::assertSame(200, $status('known', true));
+            self::assertSame(429, $status('known', true));
+        } finally {
+            session_id('');
+        }
+    }
+
     public function testLimitCoversInheritedActions(): void
     {
         Config::set('rate_limiter', ['storage' => 'memory']);

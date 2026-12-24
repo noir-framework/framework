@@ -7,6 +7,7 @@ namespace Noirapi\Auth\Providers;
 use Noirapi\Auth\OAuthResult;
 use Override;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Google OAuth 2.0 provider.
@@ -108,7 +109,7 @@ class GoogleProvider extends OAuthProvider
      * @throws RuntimeException
      */
     #[Override]
-    public function fetchUser(string $accessToken): OAuthResult
+    public function fetchUser(#[SensitiveParameter] string $accessToken): OAuthResult
     {
         $data = $this->bearerGet(
             'https://www.googleapis.com/oauth2/v2/userinfo',

@@ -17,6 +17,9 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface, Sessio
     /** @var array{string, string}|null the session validateId() has just read, for the read() that follows it */
     private ?array $validated = null;
 
+    /** The ID read() found stored. If it is gone when this request ends, someone signed out meanwhile. */
+    private ?string $stored = null;
+
     /**
      * @noinspection PhpUnused
      */
@@ -48,6 +51,7 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface, Sessio
     {
         $data = $this->validated !== null && $this->validated[0] === $id ? $this->validated[1] : $this->doRead($id);
         $this->validated = null;
+        $this->stored = $data === null ? null : $id;
 
         if ($data === null && isset($_COOKIE[session_name()])) {
             // Cookie arrived but session is gone or expired — potential stolen/stale cookie.
@@ -84,7 +88,8 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface, Sessio
     {
         $this->validated = null;
 
-        return $this->doWrite($id, $data);
+        // writing it as new would bring back a session that was ended while this request ran
+        return $this->stored === $id ? $this->doUpdate($id, $data) : $this->doWrite($id, $data);
     }
 
     #[Override]
@@ -109,6 +114,17 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface, Sessio
 
     /** @psalm-impure */
     abstract protected function doWrite(string $id, string $data): bool;
+
+    /**
+     * doWrite() for a session that was stored when this request began: it must not come back when it is gone. A handler
+     * whose store can do that in one step overrides it. A session that is gone is no failure.
+     *
+     * @psalm-impure
+     */
+    protected function doUpdate(string $id, string $data): bool
+    {
+        return $this->doRead($id) === null || $this->doWrite($id, $data);
+    }
 
     /** @psalm-impure */
     abstract protected function doDestroy(string $id): bool;

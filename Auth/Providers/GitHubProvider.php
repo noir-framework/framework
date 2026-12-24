@@ -7,6 +7,7 @@ namespace Noirapi\Auth\Providers;
 use Noirapi\Auth\OAuthResult;
 use Override;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * GitHub OAuth 2.0 provider.
@@ -96,7 +97,7 @@ class GitHubProvider extends OAuthProvider
      * @throws RuntimeException
      */
     #[Override]
-    public function fetchUser(string $accessToken): OAuthResult
+    public function fetchUser(#[SensitiveParameter] string $accessToken): OAuthResult
     {
         $headers = ['User-Agent' => self::USER_AGENT];
 

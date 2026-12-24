@@ -86,6 +86,24 @@ final class SessionHandlerTest extends TestCase
         self::assertFalse($other->query("SELECT 1 FROM sessions WHERE id = 'old'")?->fetchColumn());
     }
 
+    /**
+     * Two requests at once: one signs out while the other still runs. Its write at the end must not bring the session
+     * back, or a copied cookie would outlive the sign-out.
+     */
+    public function testAnEndedSessionStaysEnded(): void
+    {
+        $config = ['driver' => 'sqlite', 'dsn' => 'sessions.db'];
+        $slow = SessionHandlerFactory::create($config);
+        $slow->write('abc', 'user|i:1;');
+        self::assertSame('user|i:1;', $slow->read('abc'));
+
+        SessionHandlerFactory::create($config)->destroy('abc');
+        self::assertTrue($slow->write('abc', 'user|i:1;'));
+        self::assertTrue($slow->updateTimestamp('abc', 'user|i:1;'));
+
+        self::assertSame('', SessionHandlerFactory::create($config)->read('abc'));
+    }
+
     public function testUnknownDriver(): void
     {
         $this->expectException(RuntimeException::class);

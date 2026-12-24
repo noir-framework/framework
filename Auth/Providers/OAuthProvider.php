@@ -11,6 +11,7 @@ use Noirapi\Helpers\Utils;
 use Noirapi\Lib\Session;
 use Random\RandomException;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Abstract base for OAuth 2.0 authorization-code providers.
@@ -37,6 +38,7 @@ abstract class OAuthProvider implements AuthProviderInterface
      */
     public function __construct(
         protected readonly string $clientId,
+        #[SensitiveParameter]
         protected readonly string $clientSecret,
         protected readonly string $redirectUri,
     ) {
@@ -62,7 +64,7 @@ abstract class OAuthProvider implements AuthProviderInterface
      *
      * @psalm-impure
      */
-    abstract public function fetchUser(string $accessToken): OAuthResult;
+    abstract public function fetchUser(#[SensitiveParameter] string $accessToken): OAuthResult;
 
     /* ── Public API ──────────────────────────────────────────── */
 
@@ -173,7 +175,7 @@ abstract class OAuthProvider implements AuthProviderInterface
      *
      * @throws RuntimeException  if the provider returns an error or no access token
      */
-    public function refreshAccessToken(string $refreshToken): OAuthResult
+    public function refreshAccessToken(#[SensitiveParameter] string $refreshToken): OAuthResult
     {
         $curl = new Curl();
         $curl->setHeader('Accept', 'application/json');
@@ -257,7 +259,7 @@ abstract class OAuthProvider implements AuthProviderInterface
      * @return array<string,mixed>
      * @throws RuntimeException
      */
-    protected function exchangeCode(string $code): array
+    protected function exchangeCode(#[SensitiveParameter] string $code): array
     {
         $curl = new Curl();
         $curl->setHeader('Accept', 'application/json');
