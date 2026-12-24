@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace Noirapi\Lib\Session;
 
 use Override;
+use RuntimeException;
 use SessionHandlerInterface;
+use SessionIdInterface;
 use SessionUpdateTimestampHandlerInterface;
 
 /** @psalm-api */
-abstract class AbstractSessionHandler implements SessionHandlerInterface, SessionUpdateTimestampHandlerInterface
+abstract class AbstractSessionHandler implements
+    SessionHandlerInterface,
+    SessionIdInterface,
+    SessionUpdateTimestampHandlerInterface
 {
     /** Set when a session cookie arrives but the backing session was missing or expired. */
     private static bool $staleSession = false;
@@ -59,6 +64,20 @@ abstract class AbstractSessionHandler implements SessionHandlerInterface, Sessio
         }
 
         return $data ?? '';
+    }
+
+    /**
+     * A new session ID, the one PHP would make itself. PHP 8.6 deprecates handlers without this method and PHP 9
+     * requires it.
+     *
+     * @SuppressWarnings("PHPMD.CamelCaseMethodName") name fixed by SessionIdInterface.
+     */
+    #[Override]
+    public function create_sid(): string //phpcs:ignore
+    {
+        $id = session_create_id();
+
+        return is_string($id) && $id !== '' ? $id : throw new RuntimeException('PHP could not create a session ID');
     }
 
     /**

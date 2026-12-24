@@ -15,6 +15,7 @@ use Override;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SessionIdInterface;
 
 final class SessionHandlerTest extends TestCase
 {
@@ -133,6 +134,17 @@ final class SessionHandlerTest extends TestCase
         self::assertSame($issued, session_id(), 'an existing session is kept');
         self::assertSame(1, $_SESSION['user']);
         session_write_close();
+    }
+
+    /** PHP 8.6 deprecates a handler without create_sid(), PHP 9 refuses it. */
+    public function testMakesItsOwnSessionIds(): void
+    {
+        $handler = SessionHandlerFactory::create(['driver' => 'sqlite', 'dsn' => 'sessions.db']);
+        self::assertInstanceOf(SessionIdInterface::class, $handler);
+
+        $id = $handler->create_sid();
+        self::assertMatchesRegularExpression('/^[a-zA-Z0-9,-]{22,256}$/', $id);
+        self::assertNotSame($id, $handler->create_sid());
     }
 
     public function testValidateIdAndTimestamps(): void
