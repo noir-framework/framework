@@ -12,6 +12,7 @@ namespace Noirapi\Helpers\Schema;
 
 use DateTimeZone;
 use Exception;
+use InvalidArgumentException;
 use Nette\Schema\Context;
 use Nette\Schema\Message;
 use Nette\Schema\Schema;
@@ -49,10 +50,11 @@ class DateTime implements Schema
     }
 
     /**
+     * @throws InvalidArgumentException when $time does not match $format
      */
     public function setTime(string $time, string $format): self
     {
-        $this->time = \DateTime::createFromFormat($format, $time, $this->timeZone);
+        $this->time = $this->fixedPart($time, $format);
 
         return $this;
     }
@@ -62,10 +64,12 @@ class DateTime implements Schema
      * @param string $format
      *
      * @return $this
+     *
+     * @throws InvalidArgumentException when $date does not match $format
      */
     public function setDate(string $date, string $format): self
     {
-        $this->date = \DateTime::createFromFormat($format, $date, $this->timeZone);
+        $this->date = $this->fixedPart($date, $format);
 
         return $this;
     }
@@ -143,14 +147,7 @@ class DateTime implements Schema
         $normalized = null;
 
         if ($value !== '') {
-            $normalized = is_string($value) && ! str_contains($value, "\0") // which would throw
-                ? \DateTime::createFromFormat($this->format, $value, $this->timeZone)
-                : false;
-            // createFromFormat() rolls impossible dates over (2024-02-31 -> 2024-03-02): reject them.
-            $errors = \DateTime::getLastErrors();
-            if ($errors !== false && $errors['warning_count'] > 0) {
-                $normalized = false;
-            }
+            $normalized = is_string($value) ? $this->parse($value, $this->format) : false;
         }
 
         // the fixed part goes with a valid value, it does not stand in for a wrong one
@@ -169,6 +166,36 @@ class DateTime implements Schema
         }
 
         return $normalized;
+    }
+
+    /**
+     * $value as a date in $format, false when it is not one.
+     *
+     * @psalm-impure
+     */
+    private function parse(string $value, string $format): \DateTime|false
+    {
+        if (str_contains($value, "\0")) { // which would throw
+            return false;
+        }
+
+        $date = \DateTime::createFromFormat($format, $value, $this->timeZone);
+        // createFromFormat() rolls impossible dates over (2024-02-31 -> 2024-03-02): reject them.
+        $errors = \DateTime::getLastErrors();
+
+        return $errors !== false && $errors['warning_count'] > 0 ? false : $date;
+    }
+
+    /**
+     * @throws InvalidArgumentException when $value does not match $format
+     *
+     * @psalm-impure
+     */
+    private function fixedPart(string $value, string $format): \DateTime
+    {
+        $date = $this->parse($value, $format);
+
+        return $date !== false ? $date : throw new InvalidArgumentException("'$value' does not match the format '$format'");
     }
 
     /**

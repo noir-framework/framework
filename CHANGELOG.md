@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **PHP 8.6:** the session handlers have the `create_sid()` method that PHP 8.6 asks for with a deprecation notice and PHP 9
+  requires. Sessions work as before on PHP 8.4 and 8.5. CI tests 8.6 too.
+- **`Utils::array_diff_recursive()` finds every change.** It crashed when a value was an array on one side only, and took
+  `null` for `0` or `''`, and `'1e3'` for `'1000'`. A number still equals the same number as a string (`5` and `'5'`).
+- The `date_format` filter prints nothing for an empty or wrong date; it crashed the page.
+- `Expect2::dateTime()`: `setDate()` and `setTime()` throw an `InvalidArgumentException` that names a wrong value. Some
+  crashed with a `TypeError`, others moved to another date (`2024-02-31` became March 2).
+- `noirapi crawl` goes on after an empty page.
+- Tracy's session cookie is `Secure` on HTTPS.
+- `composer.json` names the PHP extensions the code uses. The new required ones (`curl`, `filter`, `libxml`, `session`,
+  `simplexml`) were needed by the dependencies or are part of PHP; `apcu`, `dom` and `sodium` are suggestions.
+
 ## 2.18.0 (2026-12-24)
 
 A security review of the whole framework. UPGRADE.md lists what an app has to check. Apps with an OAuth or MCP server, with

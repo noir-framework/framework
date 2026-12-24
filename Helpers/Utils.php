@@ -18,7 +18,6 @@ use ReflectionProperty;
 use RuntimeException;
 use stdClass;
 
-use function array_key_exists;
 use function array_slice;
 use function bin2hex;
 use function chr;
@@ -38,6 +37,8 @@ use function vsprintf;
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") a static grab-bag of small,
  * unrelated helpers is this class's intended purpose - splitting it would
  * just scatter one-line helpers across arbitrarily-named classes.
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") same reason: each helper brings its own class, and apps call them
+ * all here.
  */
 final class Utils
 {
@@ -295,35 +296,19 @@ final class Utils
     }
 
     /**
+     * What $left has that $right lacks or has with another value. A number equals the same number as a string (a form
+     * sends '5' for 5), null equals only null, and two strings must be the same.
+     *
      * @param array $left
      * @param array $right
      *
      * @return array
      *
-     * @noinspection TypeUnsafeComparisonInspection
-     *
      * @psalm-pure
      */
     public static function array_diff_recursive(array $left, array $right): array // phpcs:ignore
     {
-        $diff = [];
-
-        foreach ($left as $k => $v) {
-            if (array_key_exists($k, $right)) {
-                if (is_array($v)) {
-                    $rad = self::array_diff_recursive($v, $right[$k]);
-                    if (count($rad) > 0) {
-                        $diff[$k] = $rad;
-                    }
-                } elseif ($v != $right[$k]) {
-                    $diff[$k] = $v;
-                }
-            } else {
-                $diff[$k] = $v;
-            }
-        }
-
-        return $diff;
+        return ArrayDiff::recursive($left, $right);
     }
 
     /**

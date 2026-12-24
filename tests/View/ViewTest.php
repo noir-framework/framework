@@ -185,4 +185,11 @@ final class ViewTest extends TestCase
         self::assertSame('?q=a%26b%3Dc%23d', View::addUrlVar('q', 'a&b=c#d'));
         self::assertSame('?page=2', View::addUrlVar('page', 2));
     }
+
+    public function testDateFormatOfAWrongDateIsEmpty(): void
+    {
+        self::assertSame('24 Dec 2026', FilterExtension::date_format('2026-12-24 10:00:00', 'd M Y'));
+        self::assertSame('', FilterExtension::date_format('', 'd M Y'));
+        self::assertSame('', FilterExtension::date_format('not a date', 'd M Y'));
+    }
 }

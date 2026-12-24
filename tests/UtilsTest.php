@@ -54,6 +54,17 @@ final class UtilsTest extends TestCase
         self::assertSame(['a' => ['b' => 2]], Utils::array_diff_recursive(['a' => ['b' => 2]], ['a' => ['b' => 1]]));
     }
 
+    public function testArrayDiffRecursiveFindsEveryChange(): void
+    {
+        $left = ['a' => ['b' => 1], 'c' => 'x', 'd' => null, 'e' => 0, 'f' => '1e3', 'g' => []];
+        $right = ['a' => null, 'c' => ['x'], 'd' => 0, 'e' => null, 'f' => '1000', 'g' => 'x'];
+        self::assertSame($left, Utils::array_diff_recursive($left, $right));
+
+        // a form sends strings for what the database gives as numbers
+        self::assertSame([], Utils::array_diff_recursive(['n' => '5', 'p' => 10.5, 'on' => true], ['n' => 5, 'p' => '10.50', 'on' => '1']));
+        self::assertSame([], Utils::array_diff_recursive(['a' => null, 'b' => []], ['a' => null, 'b' => []]));
+    }
+
     public function testCloudflareRanges(): void
     {
         self::assertTrue(Utils::isCloudFlare('172.64.1.1'));

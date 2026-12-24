@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Noirapi\Tests\Schema;
 
+use InvalidArgumentException;
 use Nette\Schema\Expect;
 use Nette\Schema\Processor;
 use Nette\Schema\Schema;
@@ -16,6 +17,7 @@ use Noirapi\Helpers\Schema\Json;
 use Noirapi\Helpers\Schema\Time;
 use Noirapi\Helpers\Schema\Url;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -119,6 +121,17 @@ final class SchemaFormatsTest extends TestCase
         self::assertStringStartsWith('2024-01-02 ', self::process($schema(), '10:30:00'));
         self::assertTrue(self::fails($schema(), 'garbage'));
         self::assertTrue(self::fails(new Date(), "2024-01-01\0"));
+    }
+
+    #[TestWith(['setDate', '2024-02-31', 'Y-m-d'])]
+    #[TestWith(['setDate', 'garbage', 'Y-m-d'])]
+    #[TestWith(['setTime', '25:61', 'H:i'])]
+    #[TestWith(['setTime', "10:00\0", 'H:i'])]
+    public function testAWrongFixedPartIsNamed(string $method, string $value, string $format): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("does not match the format '$format'");
+        new Time()->$method($value, $format);
     }
 
     public function testARequiredListIsNotEmpty(): void

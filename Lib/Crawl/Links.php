@@ -46,6 +46,11 @@ final class Links
      */
     public static function extract(string $html, string $pageUrl, string $baseUrl): array
     {
+        // loadHTML() throws on an empty page
+        if ($html === '') {
+            return [];
+        }
+
         $previous = libxml_use_internal_errors(true);
         $doc = new DOMDocument();
         $doc->loadHTML($html);

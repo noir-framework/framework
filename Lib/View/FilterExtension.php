@@ -119,7 +119,7 @@ class FilterExtension extends Extension
      * @param string $date
      * @param string $format
      *
-     * @return string
+     * @return string empty when $date is empty or not a date
      *
      * @psalm-suppress MissingPureAnnotation date()/strtotime() are time-dependent;
      * Psalm and PHPStan disagree on whether that counts as impure. Leaving
@@ -127,7 +127,9 @@ class FilterExtension extends Extension
      */
     public static function date_format(string $date, string $format): string //phpcs:ignore
     {
-        return date($format, strtotime($date));
+        $time = strtotime($date);
+
+        return $time === false ? '' : date($format, $time);
     }
 
     /**

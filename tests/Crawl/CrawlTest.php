@@ -84,6 +84,12 @@ final class CrawlTest extends TestCase
         }
     }
 
+    public function testAnEmptyPageHasNoLinks(): void
+    {
+        self::assertSame([], Links::extract('', self::BASE . '/', self::BASE));
+        self::assertSame([], Links::extract("\n", self::BASE . '/', self::BASE));
+    }
+
     public function testResolveKeepsSameHostPagesOnly(): void
     {
         $page = self::BASE . '/shop/list';
