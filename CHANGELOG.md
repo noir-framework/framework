@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.18.1 (2026-12-24)
 
 - **PHP 8.6:** the session handlers have the `create_sid()` method that PHP 8.6 asks for with a deprecation notice and PHP 9
   requires. Sessions work as before on PHP 8.4 and 8.5. CI tests 8.6 too.
