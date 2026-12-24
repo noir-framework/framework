@@ -25,11 +25,16 @@
     },
     "require": {
         "php": "^8.4",
+        "ext-curl": "*",
         "ext-fileinfo": "*",
+        "ext-filter": "*",
         "ext-json": "*",
+        "ext-libxml": "*",
         "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-posix": "*",
+        "ext-session": "*",
+        "ext-simplexml": "*",
         "bacon/bacon-qr-code": "^2.0.8 || ^3.0",
         "html2text/html2text": "^4.3",
         "laminas/laminas-permissions-acl": "^2.10",
@@ -56,9 +61,12 @@
         "vimeo/psalm": "7.51.0"
     },
     "suggest": {
+        "ext-apcu": "Rate limits in shared memory, faster than the SQLite file used without it",
+        "ext-dom": "The noirapi crawl command",
         "ext-memcached": "Memcached session handler (session.driver: memcached)",
         "ext-pdo_mysql": "MySQL / MariaDB models and the MySQL session handler",
         "ext-pdo_sqlite": "SQLite models and the SQLite session handler",
+        "ext-sodium": "Storing the sign-in of a desktop app (Lib\\SignIn\\TokenStore)",
         "ext-swoole": "Serving the app with swoole.php and Lib\\Tasks",
         "digitickets/lalit": "XML responses (Response::TYPE_XML)",
         "rector/rector": "Automated upgrades with Rector/config/*.php (see UPGRADE.md)"
