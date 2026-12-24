@@ -22,7 +22,7 @@ mail:
 |-------------|--------------------------------------------------|-----------------------------------------------|
 | SMTP        | `smtp://user:pass@host:port`                     | Standard authenticated SMTP                   |
 | SMTPS       | `smtps://user:pass@host:465`                     | TLS on port 465                               |
-| SMTP+STARTTLS | `smtp://user:pass@host:587?encryption=tls`     | STARTTLS on submission port                   |
+| SMTP+STARTTLS | `smtp://user:pass@host:587?require_tls=true`   | STARTTLS on the submission port, required     |
 | Sendmail    | `sendmail://default`                             | Uses the local MTA (`/usr/sbin/sendmail`)     |
 | Sendmail (custom path) | `sendmail:///usr/local/bin/sendmail`  | Custom sendmail binary path                   |
 | Null (dev/test) | `null://null`                               | Writes `.eml` + `.txt` files to `temp/`      |
@@ -36,16 +36,20 @@ mail:
 
 # Office 365 / Microsoft 365
 mail:
-    dsn: "smtp://user%40company.com:pass@smtp.office365.com:587?encryption=tls"
+    dsn: "smtp://user%40company.com:pass@smtp.office365.com:587?require_tls=true"
 
 # Mailgun (EU region)
 mail:
-    dsn: "smtp://postmaster%40mg.example.com:key@smtp.eu.mailgun.org:587?encryption=tls"
+    dsn: "smtp://postmaster%40mg.example.com:key@smtp.eu.mailgun.org:587?require_tls=true"
 
 # Postfix on localhost (no auth)
 mail:
     dsn: "smtp://localhost:25"
 ```
+
+> **Require TLS** to a server that is not on this machine. Plain `smtp://` uses STARTTLS only when the server offers it, so
+> someone between the two can take the offer out and read the password. `require_tls=true` (symfony/mailer 7.3 or later)
+> refuses to go on without it. The older `encryption=tls` is not an option of the mailer and does nothing.
 
 > **URL-encode** the `@` in the username as `%40` when it appears in the DSN string.
 
@@ -222,6 +226,9 @@ $mail = new Mail($dsn, debug: true);
 $mail->send();
 echo $mail->getDebug(); // SMTP conversation transcript
 ```
+
+The login is left out of the transcript, the mail itself is not: a password-reset link in it is there to read. Don't keep
+it in logs, and never show it to visitors.
 
 ---
 

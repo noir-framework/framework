@@ -52,8 +52,11 @@ With CSRF protection on, the `_csrf` field has already been removed from `$reque
 | `Expect2::dateTime($format = 'Y-m-d H:i:s')` | a date-time in `$format` | `\DateTime` | `required()`, `nullable()`, `default()`, `format($output)` (return a string), `setDate()`, `setTime()` |
 | `Expect2::date($format = 'Y-m-d')` | a date | `\DateTime` at midnight | as above |
 | `Expect2::time($format = 'H:i')` | a time | `\DateTime` | as above |
-| `Expect2::Recaptcha()` | a reCAPTCHA response token | `true` | `secret($key)`, `ip($clientIp)`, `required()`, `nullable()`; verifies with Google, and fails when Google refuses the token or does not answer |
+| `Expect2::Recaptcha()` | a reCAPTCHA response token | `true` | `secret($key)`, `ip($clientIp)`, `hostname(...$hosts)`, `score($min, $action)` for v3, `nullable()`, `required(false)`; verifies with Google, and fails when the field is missing, when Google refuses the token or when it does not answer |
 | `Expect2::custom($schema)` | any `Nette\Schema\Schema`, a class name, or a callable returning one | | |
+
+A reCAPTCHA v3 key needs `score(0.5, 'login')`: Google answers "success" to bots too, with a low score. `hostname()`
+refuses tokens solved on another site with your key.
 
 Dates are parsed strictly: `2023-02-29` or `25:00` fail rather than roll over.
 

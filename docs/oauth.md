@@ -41,7 +41,8 @@ also issues tokens for a project's own API. A project can use it with an MCP ser
   - `/oauth/device_authorization`, the device flow's endpoint (off unless configured:
     [below](#devices-that-sign-in-with-a-code-the-device-flow)).
 
-3. **The consent page** is the same as for MCP ([mcp.md](mcp.md#set-up), step 3). Use
+3. **The consent page** is the same as for MCP ([mcp.md](mcp.md#set-up), step 3: show `$request->redirectHost()`, approve
+   only from the page's own POST). Use
    `OAuthServer::authorization($this->request)` (`Mcp::authorization()` is the same thing).
    - **Several resources.** A client asks for them by repeating `resource` in the query string, but PHP's `$_GET`
      keeps only the last one. Parse the query with

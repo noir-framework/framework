@@ -206,11 +206,11 @@ These filters are available in every template via the `|` pipe syntax.
 |---|---|---|
 | `urlencode` | `string → string` | `{$slug\|urlencode}` |
 | `urldecode` | `string → string` | `{$encoded\|urldecode}` |
-| `html_entity_decode` | `string → string` | `{$html\|html_entity_decode\|noescape}` |
+| `html_entity_decode` | `string → string` | `{$text\|html_entity_decode}` (never with `\|noescape`: it brings back the tags that were escaped) |
 | `date_format` | `(string $date, string $format) → string` | `{$row->created_at\|date_format:'d M Y'}` |
 | `inverse` | `int\|bool\|string → int` | `{$flag\|inverse}` → returns `0` if truthy, `1` if falsy |
 | `base64_encode` | `string → string` | `{$binary\|base64_encode}` |
-| `json_prettify` | `array\|object → string` | `<pre>{$data\|json_prettify\|noescape}</pre>` |
+| `json_prettify` | `array\|object → string` | `<pre>{$data\|json_prettify}</pre>` |
 
 ### App-level filters
 

@@ -142,8 +142,11 @@ $this->view->layout->addTopJS('/share/js/editor.js');
 $this->view->layout->addBottomJS('/share/js/charts.js');
 
 // Inline script (no leading slash → treated as inline code, not a URL)
-$this->view->layout->addBottomJS("initMap('" . $apiKey . "');");
+$this->view->layout->addBottomJS('initMap(' . json_encode($apiKey, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP) . ');');
 ```
+
+Inline code is printed as it is. Put values in with `json_encode()` and the `JSON_HEX_TAG` flag, as above: inside plain
+quotes, a value with a quote or `</script>` in it would run as code.
 
 In the layout, the macros emit the registered tags:
 
@@ -283,8 +286,8 @@ The partial is `app/layouts/message.latte` (your override) or the built-in one. 
 When Content Security Policy is active and a `$nonce` variable is provided to the view, tag this on every inline `<script>` or `<style>`:
 
 ```latte
-<script{nonce}>
-    const config = {$config|json_prettify|noescape};
+<script {nonce}>
+    const config = {$config};    {* Latte writes it as JavaScript here, safely *}
 </script>
 ```
 

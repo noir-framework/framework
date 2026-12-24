@@ -18,7 +18,7 @@ what "signed in" means (usually a user object in the session).
 app_secret_key: 'base64 of 32+ random bytes'   # php -r 'echo base64_encode(random_bytes(32));'
 
 mail:
-    dsn: 'smtp://user:pass@smtp.example.com:587'
+    dsn: 'smtp://user:pass@smtp.example.com:587?require_tls=true'
     from: 'no-reply@example.com'
 
 auth:
@@ -42,7 +42,7 @@ rate_limits:               # optional: these are the built-in defaults
     login:      {limit: 5, per: 60, block_after: 5, block_for: 900}   # per IP, and per e-mail from one IP
     login_email: {limit: 20, per: 900}                                # per e-mail from every IP together
     magic_link: {limit: 3, per: 900}
-    totp:       {limit: 5, per: 60, block_after: 3, block_for: 900}
+    totp:       {limit: 5, per: 900}
 ```
 
 ```php
@@ -99,6 +99,9 @@ account name in it, the last 5 e-mails per browser, a year each). The per-IP lim
 to it, and the password is still checked. Without `app_secret_key` no browser is known.
 `verify()` is the same check without throttling. The limit keys hold hashes, not e-mail addresses.
 
+Unknown emails cost as much time as a hash with today's default cost. If the stored hashes have another one, the time tells
+them apart: pass `rehash:` so that they catch up.
+
 ## Magic links
 
 Tokens are stateless and signed with `app_secret_key`. The signature also covers a
@@ -110,20 +113,28 @@ works once, and no token table is needed. Links also expire after `ttl` seconds.
 $magic = $auth->getMagicLinkProvider();
 
 // POST /auth/magic-link: "email me a sign-in link"
+$magic->throttle($email, $request->clientIp);    // `magic_link`, per IP and per email (TooManyRequestsException)
 $user = $users->byEmail($email);
 if ($user !== null) {
-    // Rate-limited by `magic_link`, per email and per IP (TooManyRequestsException).
     // Throws a RuntimeException when the mail server did not take the mail.
-    $magic->send($user->email, $user->name, fingerprint: (string) $user->last_login_at, clientIp: $request->clientIp);
+    $magic->sendEmail($user->email, $user->name, $magic->issue($user->email, (string) $user->last_login_at));
 }
 // Answer the same either way, so the form doesn't reveal which emails have accounts.
 
 // GET /auth/magic-link/{token}
 $email = $magic->verify($token, fn (string $email): ?string => $users->lastLoginAt($email));
 if ($email === null) { /* invalid, expired or already used */ }
-$users->touchLastLogin($email);   // invalidates this and every older link
+if (! $users->useLogin($email, $seen)) { /* used a moment ago */ }   // invalidates this and every older link
 Session::regenerate();
 ```
+
+- **Count before the lookup**, as above. `send()` does both in one call, but then only known emails are counted, and after
+  three tries the answers differ between emails with and without an account.
+- **Queue the mail** where you can: sending it takes a second that an unknown email does not.
+- **Once means once** only with a conditional update: remember the last login that `verify()`'s closure read (`$seen`),
+  and let `useLogin()` run `UPDATE users SET last_login_at = :now WHERE email = :email AND last_login_at <=> :seen` and
+  answer whether it changed a row. Use a column with microseconds, or two sign-ins in one second leave a link alive.
+- **The second factor still counts.** A user with TOTP enters the code after a link too, and after GitHub or Google.
 
 The email is rendered from `app/templates/magic-link.latte` when the app has one, else from the
 framework's `Templates/mail/magic-link.latte`. Both get `$name`, `$magicUrl` and `$ttlMinutes`.
@@ -169,7 +180,10 @@ return $this->forward($auth->get('github')->getRedirectUrl());
 `emailVerified` is true only when the provider says it has verified the address: Google's `verified_email` or
 `email_verified`, GitHub's verified primary address (when the profile hides the email and it is read from the
 account's addresses). Before treating the address as proof that the user owns it (linking to an existing account
-with that email, skipping your own confirmation mail), check `emailVerified`.
+with that email, skipping your own confirmation mail), check `emailVerified`. Check too that the local account's email
+was confirmed: otherwise someone registers with a stranger's email and a password of their own, waits for the owner to
+sign in with Google, and shares the account with them from then on. An account whose email was never confirmed should lose
+its password when it is linked. Afterwards find the account by provider and `providerUserId`, not by email.
 
 The `state` parameter is generated per redirect, kept in the session and checked on the callback. So is a PKCE verifier
 (S256): the provider gives tokens for the code only to whoever started the sign-in.

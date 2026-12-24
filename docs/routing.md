@@ -113,3 +113,9 @@ name. On the action, or on the controller class:
 | `#[NotFound('message', 302)]` | the flash message and status when AutoWire finds nothing |
 | `#[SkipCsrf]` | no CSRF check (see [security](security.md#csrf-protection)) |
 | `#[RateLimited('api', key: 'ip')]` | rate-limit the action (see [security](security.md#rate-limiting)) |
+
+`AutoWire` finds the row, it does not check whose it is. `/invoices/{invoice_id}` with
+`#[AutoWire('byId')]` gives every signed-in user every invoice, one number after the other. Let the method look for the
+owner too (`WHERE id = :id AND user_id = :user`), or compare it in the action before anything else.
+
+A path with control characters in it (`%00`, `%0A`, …) is answered with a 404.

@@ -27,7 +27,9 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
    {
        public function server(): ServerInfo
        {
-           return new ServerInfo('my-app', 'My App', '1.0.0', 'Start with list_things.', sameToolsForEveryone: true);
+           // sameToolsForEveryone: true lets clients share the tool list between accounts; not when, as below, scopes
+           // or accounts have different tools
+           return new ServerInfo('my-app', 'My App', '1.0.0', 'Start with list_things.');
        }
 
        public function oauth(Request $request): OAuthConfig
@@ -76,11 +78,18 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
    1. Get the authorization server with `$server = Mcp::authorization($this->request)`.
    2. Call `$client = $server->client($data['client_id'] ?? null, $data['redirect_uri'] ?? null)`. On an
       `OAuthError`, show the error on the page; the redirect URI isn't trusted yet.
-   3. Call `$request = $server->request($client, $data)`. On an `OAuthError`, send the browser to
-      `$server->refusal(...)`.
-   4. Show the page, with `$request->fields()` as hidden inputs of the approve/decline form.
-   5. On approval, send the browser to `$server->approve($request, (string) $user->id)`. When the user declines,
+   3. Call `$request = $server->request($client, $data)`. On an `OAuthError`, show the error on the page too. Anyone can
+      register an app, so sending the browser on to its address without a question would make your site a link to
+      anywhere. Only for your own apps (`OAuthConfig::$clients`) use `$server->refusal(...)`.
+   4. Show the page, with `$request->fields()` as hidden inputs of the approve/decline form. Show the account that is
+      signed in, what is asked for, and **`$request->redirectHost()`**, where the access goes. The app chose its name
+      itself, so say so ("calls itself …"): an app named like a well-known one is the usual trick.
+   5. On approval, a POST of that form, send the browser to `$server->approve($request, (string) $user->id)`. It throws
+      an `OAuthError` (403) for anything but a POST from this site, so a link cannot approve. When the user declines,
       send it to `$server->refusal($request->redirectUri, $request->state, 'access_denied')`.
+
+   Send the page with a `frame-ancestors` CSP or `X-Frame-Options` ([security](security.md#security-headers-and-csp)), so
+   that no other site can put it under a button of its own.
 
    To let the user grant less than the app asked for (a "read only" choice), pass the scope:
    `$server->approve($request, $subject, 'things:read')`. It may only narrow `$request->scope`: every scope must be
@@ -99,8 +108,9 @@ supported revision, the OAuth 2.1 sign-in, errors and rate limits.
 
 5. **Configure** (optional):
    - `public_url`: the issuer, when the request's own host isn't the public one (behind a proxy).
-   - Rate limits `mcp` (per account), `oauth_register` and `oauth_token` (per client IP; also on the device flow's
-     endpoint): each one applies when `rate_limits` defines it.
+   - Rate limits `mcp` (per account) and `oauth_token` (per client IP; also on the device flow's endpoint) apply when
+     `rate_limits` defines them. `oauth_register` (per client IP) is 60 an hour by default; `oauth_register: false`
+     turns it off.
 
 An account's "My apps" page can use `Mcp::application()->store()->grants($subject)` and `removeGrant($id, $subject)`.
 
@@ -115,6 +125,17 @@ A `Tool` has a name, title and description, an input schema (an object schema, J
 - `ToolResult::text()`, `ToolResult::image()`;
 - `ToolResult::error($reason)` for a failure the model can act on;
 - throw `UnknownTool` for a name you don't have.
+
+**A tool that `tools()` leaves out cannot be called.** The server answers "unknown tool" before your `call()` sees it, so
+hiding a tool from accounts or scopes is enough to keep them from it. What a tool may touch is still yours to check: every
+id in the arguments must belong to the account.
+
+**The text a tool answers may be written by strangers** (mails, comments, names), and the model may take instructions in it
+for yours. Say in the tool's description that its content is data, keep reading and writing in separate tools with honest
+`readOnlyHint`/`destructiveHint`, and let tools that send, pay or delete ask for less than they could: a draft instead of a
+mail, one record instead of a filter.
+
+Mark parameters that carry secrets with `#[SensitiveParameter]`, so that error logs don't show them.
 
 Any other exception becomes an `isError` result saying "internal error", and is logged.
 

@@ -11,6 +11,12 @@ Read values with `Config::get('key')` or a dotted path, `Config::get('auth.totp.
 
 Everything is optional.
 
+**In production, set `CONFIG`.** Without it the visitor chooses the config: on many web servers `SERVER_NAME` is the
+`Host` header they sent, so a `localhost.neon` deployed with the rest can be asked for from outside. As a safety net,
+`dev: true` in a config chosen by host name counts only for visitors on this machine or a private network. Behind a proxy
+or in Docker (whose own address can be the one PHP sees) that net may not hold. Host names with characters other than
+letters, digits, `.`, `_`, `-` and a port are refused.
+
 ## Values from the environment
 
 A string value that is exactly `%env(NAME)%` becomes the environment variable `NAME` when the config loads, so a
@@ -31,15 +37,16 @@ A variable that is not set, or is empty, is an error (`ConfigException`).
 | `dev_email` | | where Tracy mails production errors |
 | `timezone` | `/etc/localtime` | PHP's timezone; should match the database's |
 | `trusted_proxies` | `[]` | proxies whose forwarding headers are believed; `cloudflare` for Cloudflare's ranges ([security](security.md#trusted-proxies)) |
+| `trust_forwarded_host` | `false` | believe `X-Forwarded-Host` from a trusted proxy; on by default when `trusted_hosts` is set ([security](security.md#trusted-proxies)) |
 | `trusted_hosts` | `[]` | the hosts the site answers for, others get a 400; empty: every host ([security](security.md#trusted-hosts)) |
 | `public_url` | the request's host | the site's own address, for links in emails (`$request->publicUrl()`) |
-| `url_messages` | `any` | `signed`: show the flash message of a link only when `MessageLink` signed it ([controllers](controller.md#cross-domain-flash-messages)) |
-| `cookie_domain` | the host | domain for cookies the framework sets |
+| `url_messages` | `signed` | show the flash message of a link only when `MessageLink` signed it; `any`: of every link ([controllers](controller.md#cross-domain-flash-messages)) |
+| `cookie_domain` | none | a domain whose subdomains all get the cookies the framework sets; without it they go to this host only |
 | `layout` | | default layout for views ([layouts](layouts.md)) |
 
 `dev` and `dev_ips` do not apply when the environment variable `NOIRAPI_RELEASE` is `1`: development mode is then
 off whatever the config says. The desktop shell sets it in its release builds, where every request comes from
-`127.0.0.1`. A server can set it to lock production mode too.
+`127.0.0.1`. Set it on a production server too.
 
 ## Sending files
 
@@ -124,7 +131,7 @@ security_headers:                   # or: true for the defaults
     headers: {X-Robots-Tag: noindex}
 
 rate_limiter:
-    storage: apcu                   # apcu | memcached | pdo | memory
+    storage: apcu                   # apcu | memcached | pdo | sqlite | memory
     memcached: 'localhost:11211'
     connection: mysql               # pdo
     table: rate_limits              # pdo
@@ -143,7 +150,7 @@ See [security](security.md).
 
 ```neon
 mail:
-    dsn: 'smtp://user:pass@smtp.example.com:587'   # null://null writes mails to temp/ (tests)
+    dsn: 'smtp://user:pass@smtp.example.com:587?require_tls=true'   # null://null writes mails to temp/ (tests)
     from: 'no-reply@example.com'
 
 auth:

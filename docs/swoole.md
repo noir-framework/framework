@@ -26,8 +26,10 @@ A worker serves many requests, so anything static lives across requests:
 
 - Don't keep per-request state in static properties. The framework resets its own (the CSP
   nonce, the URL context) at the start of every request.
-- `$_SESSION` and PHP's session functions don't work as under FPM; use token authentication or
-  a session implementation that reads the cookie from `$request->cookies`.
+- `$_SESSION` and PHP's session functions don't work as under FPM: `$_SESSION` is empty at the start of every request,
+  as it would otherwise be shared by all visitors. Use token authentication (with `#[SkipCsrf]`), or a session
+  implementation that reads the cookie from `$request->cookies`. The CSRF token, flash messages and the state of
+  GitHub/Google sign-in live in the session, so they need the latter.
 - `rate_limiter.storage: memory` is per worker: fine for development, use APCu or Memcached in
   production.
 - Database connections are pooled per driver and stay open; use `Model::getNewInstance()` to

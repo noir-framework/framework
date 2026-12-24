@@ -286,6 +286,9 @@ $id = $model->create([
 ]);
 ```
 
+Name the fields. `create($this->request->post)` would let the visitor set any column, `is_admin` included; pass what the
+[schema](validation.md) answered instead.
+
 ---
 
 ## Updating

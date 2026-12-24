@@ -207,6 +207,10 @@ return $this->response
     ->setBody($rows);   // array of arrays or objects; header row is automatic
 ```
 
+When the rows hold text from users and people open the file in a spreadsheet, add `->withoutCsvFormulas()`: a text that
+starts with `=`, `+`, `-` or `@` then gets a `'` in front, and is not run as a formula. Leave it out for files another
+program reads.
+
 ### Cookies
 
 ```php
@@ -215,7 +219,8 @@ $this->response->addCookie('session', $token, time() + 3600);
 $this->response->clearCookie('old_cookie');
 ```
 
-Cookies are always set `Secure; HttpOnly; SameSite=Strict`.
+Cookies are always set `Secure; HttpOnly; SameSite=Strict`, for this host only. To share them with the subdomains, set
+`cookie_domain: example.com` in the config; then every subdomain gets them, so do that only when all of them are yours.
 
 ### Custom headers
 
@@ -269,14 +274,9 @@ return $this->forward(MessageLink::url('https://app.example.com/dashboard', 'Log
 
 The link works for 5 minutes, on that host only. Both apps need the same `app_secret_key`.
 
-Without more, the app also shows the message of an unsigned link
-(`https://app.example.com/dashboard?message=Logged+in&type=success`). It shows as plain text, but anyone can send your
-visitors a link that makes your site say something you never wrote ("Your account is locked, call ..."). Turn that off,
-in every app whose links with a message are all signed or that gets none:
-
-```neon
-url_messages: signed      # default: any
-```
+The message of an unsigned link (`https://app.example.com/dashboard?message=Logged+in&type=success`) is ignored: anyone
+could send your visitors a link that makes your site say something you never wrote ("Your account is locked, call ...").
+`url_messages: any` in the config shows those too. Use it only until the app that makes the links signs them.
 
 ---
 

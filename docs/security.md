@@ -1,7 +1,10 @@
 # Security
 
-Everything here is opt-in through the app's NEON config, so an existing app keeps working
-until it turns a feature on.
+Most of this is opt-in through the app's NEON config, so an existing app keeps working until it turns a feature on.
+
+A production site should have: `CONFIG=<name>` and `NOIRAPI_RELEASE=1` in its environment ([config](config.md)),
+`trusted_hosts` and `public_url`, `trusted_proxies` when a proxy is in front, `csrf: true`, `security_headers` with a
+`csp`, and, with a password form, `rate_limiter.storage`.
 
 ## Trusted proxies
 
@@ -22,10 +25,15 @@ The results are on the request:
 |---|---|
 | `$request->clientIp` | the visitor's address: `CF-Connecting-IP` from Cloudflare, else the right-most `X-Forwarded-For` hop that isn't a trusted proxy |
 | `$request->https` / `isSecure()` | HTTPS from the server (`HTTPS`, port 443) or, from a trusted proxy, `X-Forwarded-Proto` / `X-Forwarded-Ssl` / `CF-Visitor` |
-| `$request->hostname` | `X-Forwarded-Host` from a trusted proxy, else `Host` |
+| `$request->hostname` | `Host`; `X-Forwarded-Host` from a trusted proxy only as described below |
 
 Cookies get their `Secure` flag from `isSecure()`, and `dev_ips` is matched against
 `clientIp`. Without `trusted_proxies` nothing is trusted and `REMOTE_ADDR` is the client.
+
+`X-Forwarded-Host` needs more than a trusted proxy, because many proxies pass on the one the client sent. It is read
+only with `trust_forwarded_host: true`, or when `trusted_hosts` is set, which then checks it. From Cloudflare's own ranges
+it is never read: Cloudflare keeps the `Host`. Set `trust_forwarded_host: true` only when your proxy replaces the header.
+Prefer a proxy that passes the original `Host` on.
 
 ## Trusted hosts
 
@@ -38,8 +46,8 @@ trusted_hosts:
     - '*.example.com'     # its subdomains, not example.com itself
 ```
 
-Without port or scheme. Behind a trusted proxy the host is the one in `X-Forwarded-Host`. Leave it out and every host is
-accepted, unless the web server in front refuses unknown ones. List `localhost` in a development config that uses it, and
+Without port or scheme. Leave it out and every well-formed host is accepted (a malformed one always gets a 400). Set it
+even when the web server in front refuses unknown hosts: the two may read an odd `Host` differently. List `localhost` in a development config that uses it, and
 the address a health check asks for.
 
 `public_url: 'https://example.com'` is the address `$request->publicUrl()` gives for links in emails, whatever the
@@ -57,7 +65,7 @@ csrf:
 
 With it on, every request other than GET/HEAD/OPTIONS/TRACE must
 
-1. **not be cross-site.** An `Origin` header must name this host (or an allowed origin).
+1. **not be cross-site.** An `Origin` header must name this host (or the `public_url`, or an allowed origin).
    Without `Origin`, a `Sec-Fetch-Site` of `cross-site` or `same-site` is rejected. Clients that
    send neither rely on the token alone; and
 2. **carry the session's token**, in the `_csrf` form field or the `X-CSRF-Token` header.
@@ -183,7 +191,7 @@ N attempts per interval, plus an optional escalating block: after
 
 ```neon
 rate_limiter:
-    storage: apcu            # apcu | memcached | pdo | memory
+    storage: apcu            # apcu | memcached | pdo | sqlite | memory
     memcached: 'localhost:11211'
     connection: mysql        # pdo: which `db` entry to use (default: the first)
     table: rate_limits       # pdo: created on first use
@@ -196,13 +204,14 @@ rate_limits:
     login_email: {limit: 20, per: 900}
 ```
 
-Storage: `apcu` (the default when the extension is loaded) is per server; with several web
-servers use `memcached` or `pdo`. `memory` lasts one PHP process only, which is useless under
-PHP-FPM; it is the fallback without APCu, for tests and Swoole. APCu needs
-`apc.use_request_time = 0`.
+Storage: without a setting it is `apcu` when the extension is loaded, else `sqlite`, a file in the app's `temp/`
+folder. Both are per server; with several web servers use `memcached` or `pdo`. `memory` lasts one PHP process only,
+which is useless under PHP-FPM: it is for tests, the command line and Swoole. APCu needs `apc.use_request_time = 0`.
+`config:check` fails when nothing can hold the counters.
 
-`login`, `login_email`, `magic_link`, `totp` and `oauth_device` (the OAuth device flow's code lookups,
-docs/oauth.md) have built-in defaults (`RateLimit::DEFAULTS`); any other name must be configured.
+`login`, `login_email`, `magic_link`, `totp`, `oauth_register` (apps registering with the OAuth server) and
+`oauth_device` (the OAuth device flow's code lookups, docs/oauth.md) have built-in defaults (`RateLimit::DEFAULTS`); any
+other name must be configured.
 
 ### On a controller action
 
@@ -213,8 +222,11 @@ use Noirapi\Lib\Attributes\RateLimited;
 public function list(): Response { ... }
 
 #[RateLimited('search', key: 'route')]     // per client IP and action
-#[RateLimited('upload', key: 'session')]   // per session
+#[RateLimited('upload', key: 'session')]   // per session: only for actions behind the sign-in
 ```
+
+`key: 'session'` counts by client IP for a request that brought no session cookie. Even so, a visitor can start as many
+sessions as they like, so it says something only about signed-in users.
 
 The attribute also works on a controller class, for the actions it inherits too. Responses carry `X-RateLimit-Limit`,
 `X-RateLimit-Remaining` and `X-RateLimit-Reset`. A refused request gets `429` with
@@ -227,16 +239,17 @@ The attribute also works on a controller class, for the actions it inherits too.
 use Noirapi\Lib\RateLimit\RateLimit;
 
 // Throws TooManyRequestsException, which Route turns into the 429 above:
-RateLimit::for('login')->check($request->clientIp);
+RateLimit::for('invite')->check(RateLimit::network($request->clientIp));
 
 // Or decide yourself:
-$result = RateLimit::for('login')->hit(strtolower($email));
+$result = RateLimit::for('invite')->hit('user:' . $user->id);
 if (! $result->allowed) {
     $this->message('Too many attempts, try again in ' . $result->retryAfter() . ' seconds');
-    return $this->forward('/login');
+    return $this->forward('/invites');
 }
 ```
 
-Key the limit by what an attacker can't rotate cheaply: the client IP, and for logins also the
-account (email), so one IP can't spray many accounts and many IPs can't hammer one account. In
+Key the limit by what an attacker can't rotate cheaply: the client IP, and the account. `RateLimit::network()` gives the
+/64 network of an IPv6 address, since one customer has a whole one. For sign-ins use the providers' `verifyThrottled()`
+([auth](auth.md)): a strict limit per e-mail alone would let anyone lock its owner out. In
 dev mode Tracy shows the limits hit during the request.

@@ -67,6 +67,9 @@ SudoMode::remaining();      // seconds left
 SudoMode::revoke();         // e.g. on logout
 ```
 
+It also ends with `Session::regenerate()`, so whoever signs in next on the session confirms again. A `grant()` in the same
+request as the `regenerate()` stays, in either order.
+
 ```neon
 auth:
     sudo_ttl: 900
@@ -82,7 +85,7 @@ separate config key is needed.
 
 #### MySQL
 
-Stores sessions in a `sessions` table. The SQL schema is in `sql/021-sessions.sql`.
+Stores sessions in a `sessions` table.
 
 ```neon
 session: [
@@ -93,10 +96,16 @@ session: [
 ]
 ```
 
-Apply the schema once:
+Create the table once:
 
-```bash
-mysql db_name < sql/021-sessions.sql
+```sql
+CREATE TABLE `sessions` (
+    `id` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `data` mediumblob NOT NULL,
+    `last_activity` int UNSIGNED NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `last_activity` (`last_activity`)
+);
 ```
 
 ---
