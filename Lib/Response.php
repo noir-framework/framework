@@ -51,6 +51,7 @@ class Response
     private array $cookies = [];
     private array $headerCallback = [];
     private bool $csv_header = true;
+    private bool $csv_formulas = true;
     private ?string $bodyFile = null;
 
     public const string TYPE_JSON = 'application/json';
@@ -71,7 +72,8 @@ class Response
     public ?int $initiator_line = null;
     public string $csv_separator = ",";
     public string $csv_enclosure = "\"";
-    public string $csv_escape = "\\";
+    /** none, as spreadsheets read CSV: with a backslash here, a value with one before a quote would end its cell early */
+    public string $csv_escape = '';
     /** @psalm-suppress PossiblyUnusedProperty */
     public string $csv_eol = "\n";
     public string $csv_utf8_bom = "\xEF\xBB\xBF";
@@ -345,6 +347,10 @@ class Response
     public function getHeaders(): array
     {
         $headers = array_merge([], $this->headers);
+        // a REST envelope is JSON, and as text/html a browser would run what a value in it says
+        if ($this->body instanceof RestMessage && ! isset($headers['Content-Type'])) {
+            $headers['Content-Type'] = self::TYPE_JSON;
+        }
 
         foreach ($this->headerCallback as $callback) {
             $res = $callback($this);
@@ -389,6 +395,21 @@ class Response
     public function getBodyFile(): ?string
     {
         return $this->bodyFile;
+    }
+
+    /**
+     * Forgets the sendFile() file, when the answer became another one (an error).
+     *
+     * @psalm-external-mutation-free
+     */
+    public function withoutFile(): self
+    {
+        if ($this->bodyFile !== null) {
+            $this->bodyFile = null;
+            unset($this->headers['Content-Length'], $this->headers['Content-Disposition']);
+        }
+
+        return $this;
     }
 
     /**
@@ -529,6 +550,41 @@ class Response
     }
 
     /**
+     * Puts a `'` before each text a spreadsheet would run as a formula (it starts with = + - @, and is no number).
+     * For files people open in one; a program that reads the CSV sees the `'` too.
+     *
+     * @return $this
+     *
+     * @psalm-external-mutation-free
+     */
+    public function withoutCsvFormulas(): self
+    {
+        $this->csv_formulas = false;
+
+        return $this;
+    }
+
+    /**
+     * A row's values as toCsv() writes them.
+     *
+     * @return array<array-key, mixed>
+     *
+     * @psalm-mutation-free
+     */
+    private function csvRow(array|object $row): array
+    {
+        if ($this->csv_formulas) {
+            return (array) $row;
+        }
+
+        return array_map(
+            static fn (mixed $value): mixed => is_string($value) && ! is_numeric($value)
+                && preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'" . $value : $value,
+            (array) $row,
+        );
+    }
+
+    /**
      * @param object $class1
      * @param object $class2
      * @return stdClass
@@ -568,7 +624,7 @@ class Response
         }
 
         foreach ($data as $key => $row) {
-            $bytes = fputcsv($buffer, (array)$row, $this->csv_separator, $this->csv_enclosure, $this->csv_escape);
+            $bytes = fputcsv($buffer, $this->csvRow((array) $row), $this->csv_separator, $this->csv_enclosure, $this->csv_escape);
             if ($bytes === false) {
                 $error = error_get_last();
 

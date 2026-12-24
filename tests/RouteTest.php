@@ -29,6 +29,8 @@ final class RouteTest extends TestCase
             $routes->get('/missing', [TestController::class, 'missing']);
             $routes->post('/rest', [TestController::class, 'rest']);
             $routes->get('/login', [TestController::class, 'login']);
+            $routes->get('/teapot-html', [TestController::class, 'teapotHtml']);
+            $routes->get('/file-then-error', [TestController::class, 'fileThenError']);
             $routes->get('/login-code/{code}', [TestController::class, 'loginCode']);
             $routes->get('/teapot', [TestController::class, 'teapot']);
             $routes->get('/color/{color}', [TestController::class, 'color']);
@@ -76,9 +78,37 @@ final class RouteTest extends TestCase
         self::assertSame('a b/c', self::serve('GET', '/files/a%20b%2Fc')->getBody());
     }
 
-    public function testDecodedControlCharactersAreRemoved(): void
+    /**
+     * Taken out, `/admin%01` would pass a web server's rule for `/admin` and still be served as it.
+     */
+    public function testControlCharactersInThePathAreRefused(): void
     {
-        self::assertSame('ab', self::serve('GET', '/files/a%00b')->getBody());
+        self::assertSame(404, self::serve('GET', '/files/a%00b')->getStatus());
+        self::assertSame(404, self::serve('GET', '/items/42%0A')->getStatus());
+    }
+
+    public function testAnExceptionMessageIsNotHtml(): void
+    {
+        self::assertSame('no &lt;b&gt;tea&lt;/b&gt;', self::serve('GET', '/teapot-html')->getBody());
+    }
+
+    /**
+     * A refusal after sendFile() must not carry the file.
+     */
+    public function testAnErrorDropsTheFile(): void
+    {
+        $refused = self::serve('GET', '/file-then-error');
+
+        self::assertSame(403, $refused->getStatus());
+        self::assertNull($refused->getBodyFile());
+        self::assertArrayNotHasKey('Content-Length', $refused->getHeaders());
+    }
+
+    public function testAMalformedHostIsRefused(): void
+    {
+        $server = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/items/1', 'HTTP_HOST' => 'evil.test#.app.test'];
+
+        self::assertSame(400, Route::fromGlobals($server, [], [], [], [])->serve()->getStatus());
     }
 
     public function testNotFoundAndMethodNotAllowed(): void

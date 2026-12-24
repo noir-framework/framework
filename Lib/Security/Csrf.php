@@ -22,7 +22,7 @@ use function is_string;
  *         allowed_origins: [https://admin.example.com]   # other origins allowed to POST here
  *
  * A state-changing request (anything but GET/HEAD/OPTIONS/TRACE) passes when
- *  - it is not cross-site: an Origin header must name this host (or an allowed origin), and
+ *  - it is not cross-site: an Origin header must name this host (or `public_url`, or an allowed origin), and
  *    without Origin, Sec-Fetch-Site must be same-origin or none when present; and
  *  - it carries the session's token in the `_csrf` field or the `X-CSRF-Token` header.
  *
@@ -114,6 +114,21 @@ final class Csrf
     }
 
     /**
+     * The origin (scheme://host[:port], lower case) of an absolute $url, or null.
+     *
+     * @psalm-pure
+     */
+    public static function origin(mixed $url): ?string
+    {
+        $parts = is_string($url) ? parse_url(strtolower($url)) : null;
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    }
+
+    /**
      */
     private static function originAllowed(string $origin, string $hostname): bool
     {
@@ -123,7 +138,7 @@ final class Csrf
         }
 
         $host = $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
-        if ($hostname !== '' && $host === $hostname) {
+        if (($hostname !== '' && $host === $hostname) || $origin === self::origin(Config::get('public_url'))) {
             return true;
         }
 

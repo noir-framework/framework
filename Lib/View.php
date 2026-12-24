@@ -135,6 +135,12 @@ class View
             $html = $links . $html;
         }
 
+        if ($this->layout_file !== null) {
+            // the same address answers with the layout or without it: a cache must not mix them up
+            $vary = $this->response->getHeaders()['Vary'] ?? '';
+            $this->response->addHeader('Vary', ($vary === '' ? '' : $vary . ', ') . 'X-Requested-With, Sec-Fetch-Mode');
+        }
+
         return $this->response->setBody($html);
     }
 

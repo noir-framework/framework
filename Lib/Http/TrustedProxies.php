@@ -52,28 +52,37 @@ final readonly class TrustedProxies
     /**
      * @param list<string> $ranges addresses or CIDR ranges of trusted proxies
      * @param bool $cloudflare whether CF-Connecting-IP is honoured from Cloudflare's ranges
+     * @param bool $forwardedHost whether X-Forwarded-Host is honoured (never from Cloudflare's ranges)
      *
      * @psalm-mutation-free
      *
      * @SuppressWarnings("PHPMD.BooleanArgumentFlag") a plain on/off for one header source.
      */
-    public function __construct(private array $ranges = [], private bool $cloudflare = false)
-    {
+    public function __construct(
+        private array $ranges = [],
+        private bool $cloudflare = false,
+        private bool $forwardedHost = false,
+    ) {
     }
 
     /**
      * Built from the `trusted_proxies` config list; the `cloudflare` keyword expands to
-     * Cloudflare's ranges.
+     * Cloudflare's ranges. X-Forwarded-Host counts with `trust_forwarded_host: true`, or when `trusted_hosts` says
+     * which hosts it may name: many proxies pass on the one the client sent.
      */
     public static function fromConfig(): self
     {
-        return self::fromList(Config::get('trusted_proxies'));
+        $forwardedHost = Config::get('trust_forwarded_host') ?? (Config::get('trusted_hosts', []) !== []);
+
+        return self::fromList(Config::get('trusted_proxies'), $forwardedHost === true);
     }
 
     /**
      * @psalm-pure
+     *
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") a plain on/off for one header source.
      */
-    public static function fromList(mixed $list): self
+    public static function fromList(mixed $list, bool $forwardedHost = false): self
     {
         $ranges = [];
         $cloudflare = false;
@@ -92,7 +101,7 @@ final readonly class TrustedProxies
             $ranges[] = $entry;
         }
 
-        return new self($ranges, $cloudflare);
+        return new self($ranges, $cloudflare, $forwardedHost);
     }
 
     /**
@@ -201,8 +210,8 @@ final readonly class TrustedProxies
     }
 
     /**
-     * The host the client asked for: X-Forwarded-Host from a trusted peer, else Host,
-     * else SERVER_NAME.
+     * The host the client asked for: X-Forwarded-Host from a trusted peer when it is honoured (Cloudflare only passes
+     * on what the client sent), else Host, else SERVER_NAME.
      *
      * @param array<array-key, mixed> $server
      * @param array<array-key, mixed> $headers
@@ -213,7 +222,7 @@ final readonly class TrustedProxies
     {
         $remoteAddr = is_string($server['REMOTE_ADDR'] ?? null) ? $server['REMOTE_ADDR'] : '';
 
-        if ($this->isTrusted($remoteAddr)) {
+        if ($this->forwardedHost && $this->isTrusted($remoteAddr) && ! IpRange::matchesAny($remoteAddr, self::CLOUDFLARE)) {
             $forwarded = trim(explode(',', (string) Headers::find($headers, 'X-Forwarded-Host'))[0]);
             if ($forwarded !== '') {
                 return $forwarded;

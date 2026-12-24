@@ -10,6 +10,7 @@ use function array_filter;
 use function array_values;
 use function is_array;
 use function is_string;
+use function preg_match;
 use function preg_replace;
 use function str_ends_with;
 use function str_starts_with;
@@ -52,12 +53,16 @@ final readonly class TrustedHosts
     }
 
     /**
-     * @param string $host a Host header value, with or without a port
+     * @param string $host a Host header value, with or without a port. One that is not a host name or address is
+     *     never allowed: `evil.test#.example.com` ends like a subdomain, but a link to it leads to evil.test
      *
      * @psalm-mutation-free
      */
     public function allows(string $host): bool
     {
+        if ($host !== '' && preg_match('/^(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::\d+)?$/iD', $host) !== 1) {
+            return false;
+        }
         if ($this->hosts === []) {
             return true;
         }

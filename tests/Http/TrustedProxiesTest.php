@@ -107,13 +107,37 @@ final class TrustedProxiesTest extends TestCase
 
     public function testHost(): void
     {
-        $proxies = TrustedProxies::fromList(['10.0.0.1']);
+        $headers = ['Host' => 'internal:8080', 'X-Forwarded-Host' => 'public.test, other.test'];
+        $proxies = TrustedProxies::fromList(['10.0.0.1', 'cloudflare'], true);
 
-        self::assertSame('public.test', $proxies->host(['REMOTE_ADDR' => '10.0.0.1'], [
-            'Host' => 'internal:8080',
-            'X-Forwarded-Host' => 'public.test, other.test',
-        ]));
+        self::assertSame('public.test', $proxies->host(['REMOTE_ADDR' => '10.0.0.1'], $headers));
+        self::assertSame('internal:8080', $proxies->host(['REMOTE_ADDR' => '104.16.0.1'], $headers), 'Cloudflare passes on the client\'s');
         self::assertSame('server.test', $proxies->host(['SERVER_NAME' => 'server.test'], []));
+    }
+
+    /**
+     * Many proxies pass on the header the client sent, and links in emails are built from the host.
+     */
+    public function testForwardedHostIsOptIn(): void
+    {
+        $host = static fn (): string => TrustedProxies::fromConfig()->host(
+            ['REMOTE_ADDR' => '10.0.0.1'],
+            ['Host' => 'app.test', 'X-Forwarded-Host' => 'evil.test'],
+        );
+        Config::set('trusted_proxies', ['10.0.0.1']);
+        self::assertSame('app.test', $host());
+
+        Config::set('trust_forwarded_host', true);
+        self::assertSame('evil.test', $host());
+
+        Config::set('trust_forwarded_host', null);
+        Config::set('trusted_hosts', ['app.test']);
+        self::assertSame('evil.test', $host(), 'Route refuses it: it is not in the list');
+
+        Config::set('trust_forwarded_host', false);
+        self::assertSame('app.test', $host());
+        Config::set('trust_forwarded_host', null);
+        Config::set('trusted_hosts', null);
     }
 
     public function testFromConfig(): void

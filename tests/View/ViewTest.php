@@ -12,6 +12,7 @@ use Noirapi\Lib\Request;
 use Noirapi\Lib\Response;
 use Noirapi\Lib\Security\SecurityHeaders;
 use Noirapi\Lib\View;
+use Noirapi\Lib\View\FilterExtension;
 use Noirapi\Tests\Support\TempApp;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
@@ -80,6 +81,26 @@ final class ViewTest extends TestCase
         $view->setLayout('main');
 
         self::assertSame('<p>x</p>', $view->display(['name' => 'x'])->getBody());
+    }
+
+    /**
+     * With and without the layout under one address: a cache in between must keep them apart.
+     */
+    public function testCachesKeepBothFormsApart(): void
+    {
+        $view = self::view('show', ajax: true);
+        $view->setLayout('main');
+        self::assertSame('X-Requested-With, Sec-Fetch-Mode', $view->display(['name' => 'x'])->getHeaders()['Vary'] ?? null);
+
+        self::assertArrayNotHasKey('Vary', self::view('show')->display(['name' => 'x'])->getHeaders());
+    }
+
+    public function testPrettyJsonIsSafeInAPage(): void
+    {
+        $json = FilterExtension::json_prettify(['a' => "</script><b title='x'>&"]);
+
+        self::assertDoesNotMatchRegularExpression("/[<>&']/", $json);
+        self::assertSame(['a' => "</script><b title='x'>&"], json_decode($json, true));
     }
 
     public function testFlashMessageIsShownOnce(): void

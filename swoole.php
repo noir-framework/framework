@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Noirapi\Config;
 use Noirapi\Lib\Route;
 use Swoole\Http\Server;
+use Tracy\Debugger;
 
 if (! extension_loaded('swoole')) {
     throw new RuntimeException('Swoole extension is mandatory');
@@ -43,6 +44,9 @@ $server->on('start', function () use ($listen_ip, $listen_port) {
  */
 $server->on('request', function (Swoole\Http\Request $request, Swoole\Http\Response $response) use ($server) {
 
+    // one array for the whole worker: without this, a visitor would see the messages of the one before
+    $_SESSION = [];
+
     $request->server['headers'] = $request->header;
     $route = Route::fromSwoole($request->server, $request->get ?? [], $request->post ?? [], $request->files ?? [], $request->cookie ?? []);
     $route->setSwoole($server);
@@ -50,7 +54,16 @@ $server->on('request', function (Swoole\Http\Request $request, Swoole\Http\Respo
 
     //TODO set http hostname, https and cooke_domain like kernel.php
 
-    $app = $route->serve();
+    try {
+        $app = $route->serve();
+    } catch (Throwable $exception) {
+        // out of here it would end the worker, and with it the other visitors' requests
+        Debugger::log($exception, Debugger::EXCEPTION);
+        $response->setStatusCode(500);
+        $response->end('Internal server error');
+
+        return;
+    }
 
     $response->setStatusCode($app->getStatus());
 
@@ -68,7 +81,7 @@ $server->on('request', function (Swoole\Http\Request $request, Swoole\Http\Respo
             name: $cookie['key'],
             value: $cookie['value'],
             expires: $cookie['expire'],
-            domain: Config::$config,
+            domain: (string) Config::get('cookie_domain', ''),
             secure: $cookie['secure'],
             httponly: $cookie['httponly'],
             samesite: $cookie['samesite']

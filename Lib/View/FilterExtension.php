@@ -173,7 +173,8 @@ class FilterExtension extends Extension
      */
     public static function json_prettify(object|array $data): string //phpcs:ignore
     {
-        return json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        // no < > & ' in it, so it is safe in a <pre> or <script> with |noescape too
+        return json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS);
     }
 
     /**

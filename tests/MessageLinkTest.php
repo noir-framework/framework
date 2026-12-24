@@ -18,7 +18,7 @@ final class MessageLinkTest extends TestCase
     public function configure(): void
     {
         Config::set('app_secret_key', str_repeat('k', 32));
-        Config::set('url_messages', MessageLink::SIGNED);
+        Config::set('url_messages', null);
     }
 
     #[After]
@@ -53,9 +53,17 @@ final class MessageLinkTest extends TestCase
         self::assertNotNull(MessageLink::read($get, 'shop.test'));
     }
 
-    public function testUnsignedOnesShowByDefault(): void
+    public function testWithoutAKeyNoneShows(): void
     {
-        Config::set('url_messages', null);
+        $get = self::query(MessageLink::url('https://shop.test/', 'Saved'));
+        Config::set('app_secret_key', null);
+
+        self::assertNull(MessageLink::read($get, 'shop.test'), 'and no exception');
+    }
+
+    public function testUnsignedOnesShowOnRequest(): void
+    {
+        Config::set('url_messages', MessageLink::ANY);
         Config::set('app_secret_key', null);
 
         self::assertSame('Hi', MessageLink::read(['message' => '<i>Hi</i>', 'type' => 'info'], 'shop.test')?->message);

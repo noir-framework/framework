@@ -157,11 +157,18 @@ class Route
         $pos = strpos($this->request->uri, '?');
         $rawPath = $pos !== false ? substr($this->request->uri, 0, $pos) : $this->request->uri;
         // The only place the path is decoded: Request::$uri stays as sent.
-        $uri = preg_replace('/[\x00-\x1F\x7F]/', '', rawurldecode($rawPath)) ?? '';
+        $uri = rawurldecode($rawPath);
 
         $languages = Config::get('languages') ?? [];
         $uri = $this->stripLanguageFromUri($uri, $languages);
         Url::setContext($this->request->language, $this->request->baseUrl());
+
+        if (preg_match('/[\x00-\x1F\x7F]/', $uri) === 1) {
+            // not taken out: the web server's rules saw another path than the one that would be served
+            $this->response = self::handleErrors(404, '404 Not found', $this);
+
+            return;
+        }
 
         /** @psalm-suppress RedundantCondition */
         if ($this->request->language === null && ! empty($languages)) {
@@ -308,6 +315,8 @@ class Route
      */
     private function handleException(Throwable $exception): void
     {
+        $this->response->withoutFile();
+
         if ($exception instanceof LoginException) {
             self::loginResponse($exception, $this->response);
         } elseif ($exception instanceof TooManyRequestsException) {
@@ -321,7 +330,7 @@ class Route
             }
         } elseif ($exception instanceof MessageException) {
             $this->response->withStatus($exception->getCode())
-                ->setBody($exception->getMessage());
+                ->setBody(self::plain($exception->getMessage(), $this->response));
         } elseif ($exception instanceof InternalServerError) {
             $this->response = self::handleErrors(500, $exception->getMessage() ?: 'Internal server error', $this);
         } elseif ($exception instanceof NotFoundException) {
@@ -398,10 +407,13 @@ class Route
         }
 
         foreach ($limits as $limit) {
+            $client = RateLimit::network($this->request->clientIp);
             $key = match ($limit->key) {
-                RateLimited::KEY_ROUTE => $this->request->clientIp . '|' . $reflection->class . '::' . $reflection->name,
-                RateLimited::KEY_SESSION => (session_id() ?: $this->request->clientIp),
-                default => $this->request->clientIp,
+                RateLimited::KEY_ROUTE => $client . '|' . $reflection->class . '::' . $reflection->name,
+                // a session made just now has no past: without a cookie, each request would get a limit of its own
+                RateLimited::KEY_SESSION => $this->request->getCookie((string) session_name()) === session_id()
+                    ? (string) session_id() : $client,
+                default => $client,
             };
 
             foreach (RateLimit::for($limit->name)->check($key)->headers() as $name => $value) {
@@ -621,10 +633,21 @@ class Route
         }
 
         $response = new Response();
-        $response->setBody($defaultText);
+        $response->setBody(self::plain($defaultText, $response));
         $response->withStatus($status_code);
 
         return $response;
+    }
+
+    /**
+     * An exception's message as the body of $response: it may repeat what the visitor sent, so not as HTML.
+     *
+     * @psalm-pure
+     */
+    private static function plain(string $message, Response $response): string
+    {
+        return $response->getContentType() === Response::TYPE_HTML
+            ? htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $message;
     }
 
     /**

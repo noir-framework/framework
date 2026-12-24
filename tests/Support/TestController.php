@@ -14,6 +14,8 @@ use Noirapi\Lib\Response;
 
 /**
  * Actions for RouteTest.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one action for each kind of answer
  */
 final class TestController extends Controller
 {
@@ -52,6 +54,18 @@ final class TestController extends Controller
     public function teapot(): Response
     {
         throw new MessageException('teapot', 418);
+    }
+
+    public function teapotHtml(): Response
+    {
+        throw new MessageException('no <b>tea</b>', 418);
+    }
+
+    public function fileThenError(): Response
+    {
+        $this->response->sendFile(__FILE__);
+
+        throw new RestException('no', 403);
     }
 
     #[AutoWire([self::class, 'unused'])]

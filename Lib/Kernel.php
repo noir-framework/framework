@@ -6,12 +6,12 @@ namespace Noirapi\Lib;
 
 use Noirapi\Config;
 use Noirapi\Helpers\TracyFileSession;
+use Noirapi\Lib\Http\ConfigName;
+use Noirapi\Lib\Http\Cookies;
 use Noirapi\Lib\Http\Headers;
 use Noirapi\Lib\Http\TrustedProxies;
-use Noirapi\Lib\Session\SessionHandlerFactory;
 use Noirapi\Lib\Tracy\DebugLog;
 use Noirapi\Lib\Tracy\ShellLogger;
-use RuntimeException;
 use Throwable;
 use Tracy\Debugger;
 
@@ -84,10 +84,14 @@ final class Kernel
         error_reporting(E_ALL);
         ini_set('display_errors', '0');
 
-        Config::init(self::configName());
+        $config = ConfigName::detect();
+        Config::init($config->name);
+        if (Config::get('dev') === true && ! $config->allowsDev()) {
+            Config::set('dev', false);
+        }
 
         self::initTimezone();
-        self::initSessionHandler();
+        Session::useConfiguredHandler();
 
         Config::set('is_https', TrustedProxies::fromConfig()->isSecure($_SERVER, Headers::fromServer($_SERVER)));
 
@@ -150,21 +154,12 @@ final class Kernel
     {
         http_response_code($response->getStatus());
 
-        $cookie_domain = Config::get('cookie_domain');
-
-        foreach ($response->getCookies() as $cookie) {
-            setcookie(
-                $cookie['key'],
-                $cookie['value'],
-                [
-                    'expires'  => $cookie['expire'],
-                    'path'     => '/',
-                    'domain'   => $cookie_domain ?? $domain,
-                    'secure'   => $https ? $cookie['secure'] : false,
-                    'httponly' => $cookie['httponly'],
-                    'samesite' => $cookie['samesite'],
-                ]
-            );
+        /** @var mixed $cookieDomain */
+        $cookieDomain = Config::get('cookie_domain');
+        $cookieDomain = is_string($cookieDomain) ? $cookieDomain : null;
+        foreach (Cookies::arguments($response->getCookies(), $https, $domain, $cookieDomain) as $arguments) {
+            /** @psalm-suppress TaintedCookie Cookies checks the host; the other domain is the app's config */
+            setcookie(...$arguments);
         }
 
         // a sendFile() file goes to the server in front of PHP when config send_file says how
@@ -188,29 +183,6 @@ final class Kernel
     }
 
     /**
-     * CONFIG env, else the virtual host name, else 'default'.
-     *
-     * @return string
-     */
-    private static function configName(): string
-    {
-        $config = getenv('CONFIG');
-
-        if (! is_string($config)) {
-            $config = $_SERVER['SERVER_NAME'] ?? $_SERVER['HTTP_HOST'] ?? 'default';
-        }
-
-        if (empty($config)) {
-            if (! Config::defaultConfigAvailable()) {
-                throw new RuntimeException('CONFIG environment must be set');
-            }
-            $config = 'default';
-        }
-
-        return $config;
-    }
-
-    /**
      * PHP's timezone must match the database's (NOW(), CURRENT_TIMESTAMP), or timestamps written by
      * PHP and by MariaDB disagree. Config `timezone` wins; otherwise use the system zone
      * (/etc/localtime), as the apps previously did in their Site controllers.
@@ -227,17 +199,6 @@ final class Kernel
         }
         if (is_string($timezone) && in_array($timezone, timezone_identifiers_list(), true)) {
             date_default_timezone_set($timezone);
-        }
-    }
-
-    /**
-     * @return void
-     */
-    private static function initSessionHandler(): void
-    {
-        $sessionCfg = Config::get('session');
-        if (is_array($sessionCfg) && isset($sessionCfg['driver'])) {
-            session_set_save_handler(SessionHandlerFactory::create($sessionCfg), true);
         }
     }
 

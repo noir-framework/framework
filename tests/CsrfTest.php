@@ -127,6 +127,12 @@ final class CsrfTest extends TestCase
         self::assertFalse(Csrf::check(self::request('POST', ['HTTP_SEC_FETCH_SITE' => 'same-site'], $post)));
         self::assertTrue(Csrf::check(self::request('POST', ['HTTP_SEC_FETCH_SITE' => 'same-origin'], $post)));
 
+        // behind a proxy that sends another Host
+        Config::set('public_url', 'https://www.app.test/start');
+        self::assertTrue(Csrf::check(self::request('POST', ['HTTP_ORIGIN' => 'https://www.app.test'], $post)));
+        self::assertFalse(Csrf::check(self::request('POST', ['HTTP_ORIGIN' => 'http://www.app.test'], $post)));
+        Config::set('public_url', null);
+
         Config::set('csrf', ['allowed_origins' => ['https://admin.test/']]);
         self::assertTrue(Csrf::check(self::request('POST', ['HTTP_ORIGIN' => 'https://admin.test'], $post)));
     }

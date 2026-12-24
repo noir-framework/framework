@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Noirapi\Tests;
 
+use Noirapi\Helpers\RestMessage;
 use Noirapi\Lib\Response;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -96,6 +97,52 @@ final class ResponseTest extends TestCase
         $noHeader = new Response()->setContentType(Response::TYPE_CSV)->disableCsvHeader()->setBody([['x' => 1]]);
         $noHeader->csv_utf8_bom = '';
         self::assertSame("1\n", $noHeader->getBody());
+    }
+
+    /**
+     * Backslashes are plain text to a spreadsheet: a quote after one must still be doubled, or the cell ends there.
+     */
+    public function testCsvCellsStayWhole(): void
+    {
+        $row = ['x\\",=HYPERLINK(1),"y', '5'];
+        $response = new Response()->setContentType(Response::TYPE_CSV)->disableCsvHeader()->setBody([$row]);
+        $response->csv_utf8_bom = '';
+
+        self::assertSame($row, str_getcsv(rtrim($response->getBody()), ',', '"', ''));
+    }
+
+    public function testCsvFormulas(): void
+    {
+        $rows = [['=1+1', '+cmd', '@x', '-5', '-5 apples', 'a=b', 7, null]];
+        $csv = static fn (Response $response): array => str_getcsv(
+            rtrim(substr($response->setContentType(Response::TYPE_CSV)->disableCsvHeader()->setBody($rows)->getBody(), 3)),
+            ',',
+            '"',
+            '',
+        );
+
+        self::assertSame(['=1+1', '+cmd', '@x', '-5', '-5 apples', 'a=b', '7', ''], $csv(new Response()));
+        self::assertSame(
+            ["'=1+1", "'+cmd", "'@x", '-5', "'-5 apples", 'a=b', '7', ''],
+            $csv(new Response()->withoutCsvFormulas()),
+        );
+    }
+
+    /**
+     * As text/html, a browser that opens the address would run what a value says.
+     */
+    public function testARestEnvelopeIsJson(): void
+    {
+        $envelope = RestMessage::new(success: true, message: '<img src=x onerror=alert(1)>', next: null, message_tag: null);
+        $response = new Response()->setBody($envelope);
+
+        self::assertSame(Response::TYPE_JSON, $response->getHeaders()['Content-Type'] ?? null);
+        self::assertStringNotContainsString('<', $response->getBody());
+        self::assertSame('<img src=x onerror=alert(1)>', json_decode($response->getBody(), true)['message']);
+
+        $own = new Response()->setContentType('application/problem+json')->setBody($envelope);
+        self::assertSame('application/problem+json', $own->getHeaders()['Content-Type']);
+        self::assertArrayNotHasKey('Content-Type', new Response()->setBody('<p>')->getHeaders());
     }
 
     public function testXml(): void

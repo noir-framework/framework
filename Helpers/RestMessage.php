@@ -54,7 +54,7 @@ class RestMessage
      */
     public function toJson(): string
     {
-        return json_encode($this->params, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        return json_encode($this->params, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 
     /**

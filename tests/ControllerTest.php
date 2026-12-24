@@ -129,9 +129,17 @@ final class ControllerTest extends TestCase
         self::assertSame(MessageType::Danger, $_SESSION['message']->type);
     }
 
-    public function testMessageFromQueryStringIsStripped(): void
+    /**
+     * Any link could otherwise put its own text on the site.
+     */
+    public function testMessageFromQueryString(): void
     {
         self::controller(get: ['message' => '<b>Hi</b>', 'type' => 'success']);
+        self::assertArrayNotHasKey('message', $_SESSION ?? []);
+
+        Config::set('url_messages', 'any');
+        self::controller(get: ['message' => '<b>Hi</b>', 'type' => 'success']);
+        Config::set('url_messages', null);
 
         self::assertSame('Hi', $_SESSION['message']->message);
         self::assertSame(MessageType::Success, $_SESSION['message']->type);

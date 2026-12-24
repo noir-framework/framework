@@ -6,9 +6,11 @@ namespace Noirapi\Tests\View;
 
 use Latte\Engine;
 use Latte\Loaders\StringLoader;
+use Noirapi\Helpers\DummyTranslator;
 use Noirapi\Lib\Routing\Router;
 use Noirapi\Lib\Routing\Url;
 use Noirapi\Lib\Security\Csrf;
+use Noirapi\Lib\View\Layout;
 use Noirapi\Lib\View\Macros;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
@@ -32,6 +34,22 @@ final class MacrosTest extends TestCase
     {
         $_SESSION = [];
         Url::reset();
+    }
+
+    public function testAssetAddressesAreEscaped(): void
+    {
+        $layout = new Layout(new DummyTranslator());
+        $layout->addTopCss('/a.css?x=1&amp;y="><script>');
+        $layout->addBottomJS('/a.js?x=1&y="><b>');
+        $layout->addBottomJS('let a = "<b>" && 1;');
+
+        self::assertSame(
+            '<link rel="stylesheet" href="/a.css?x=1&amp;y=&quot;&gt;&lt;script&gt;">' . PHP_EOL,
+            $this->latte->renderToString('{topCss}', ['layout' => $layout]),
+        );
+        $scripts = $this->latte->renderToString('{bottomJs}', ['layout' => $layout]);
+        self::assertStringContainsString('src="/a.js?x=1&amp;y=&quot;&gt;&lt;b&gt;"', $scripts);
+        self::assertStringContainsString('let a = "<b>" && 1;', $scripts);
     }
 
     public function testCsrfTags(): void

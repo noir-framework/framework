@@ -67,7 +67,7 @@ final class RequestTest extends TestCase
             'HTTP_X_FORWARDED_FOR' => '1.2.3.4',
             'HTTP_X_FORWARDED_PROTO' => 'https',
             'HTTP_X_FORWARDED_HOST' => 'public.test',
-        ], proxies: TrustedProxies::fromList(['10.0.0.0/8']));
+        ], proxies: TrustedProxies::fromList(['10.0.0.0/8'], true));
 
         self::assertSame('1.2.3.4', $request->clientIp);
         self::assertTrue($request->isSecure());

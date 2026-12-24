@@ -180,7 +180,7 @@ class Macros extends Extension
         return new AuxiliaryNode(
             fn (PrintContext $context) => $context->format('
                 foreach($layout->get(\'top-css\') as $css) {
-                    echo "<link rel=\"stylesheet\" href=\"$css\"" . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">" . PHP_EOL;
+                    echo "<link rel=\"stylesheet\" href=\"" . \htmlspecialchars($css, ENT_QUOTES, \'UTF-8\', false) . "\"" . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">" . PHP_EOL;
                 }
             ')
         );
@@ -199,7 +199,7 @@ class Macros extends Extension
         return new AuxiliaryNode(
             fn (PrintContext $context) => $context->format('
                 foreach($layout->get(\'bottom-css\') as $css) {
-                    echo "<link rel=\"stylesheet\" href=\"$css\"" . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">" . PHP_EOL;
+                    echo "<link rel=\"stylesheet\" href=\"" . \htmlspecialchars($css, ENT_QUOTES, \'UTF-8\', false) . "\"" . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">" . PHP_EOL;
                 }
             ')
         );
@@ -220,7 +220,7 @@ class Macros extends Extension
             fn (PrintContext $context) => $context->format('
                 foreach($layout->get(\'top-js\') as $js) {
                     if(\str_starts_with($js, \'/\') || \str_starts_with($js, \'http\')) {
-                        echo "<script src=\"$js\" " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . "></script>" . PHP_EOL;
+                        echo "<script src=\"" . \htmlspecialchars($js, ENT_QUOTES, \'UTF-8\', false) . "\" " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . "></script>" . PHP_EOL;
                     } else {
                         echo "<script " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">$js</script>" . PHP_EOL;
                     }
@@ -244,7 +244,7 @@ class Macros extends Extension
             fn (PrintContext $context) => $context->format('
                 foreach($layout->get(\'bottom-js\') as $js) {
                     if(\str_starts_with($js, \'/\') || \str_starts_with($js, \'http\')) {
-                        echo "<script src=\"$js\" " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . "></script>" . PHP_EOL;
+                        echo "<script src=\"" . \htmlspecialchars($js, ENT_QUOTES, \'UTF-8\', false) . "\" " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . "></script>" . PHP_EOL;
                     } else {
                         echo "<script " . (!empty($nonce) ? " nonce=\"$nonce\"" : "") . ">$js</script>" . PHP_EOL;
                     }
