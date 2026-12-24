@@ -9,18 +9,28 @@ use InvalidArgumentException;
 /**
  * JSON documents and paths as MariaDB's JSON functions read them (docs/sqlite-mariadb.md): strict RFC 8259 text,
  * paths `$`, `.key`, `."key"`, `[n]`, `[*]`, `.*`. A value that a JSON function returned is passed on to another JSON
- * function with TAG in front (the rewriter adds MARIADB_JSON() around it), so JSON_OBJECT('a', JSON_ARRAY(1)) embeds
+ * function with tag() in front (the rewriter adds MARIADB_JSON() around it), so JSON_OBJECT('a', JSON_ARRAY(1)) embeds
  * the array instead of quoting it as text, as MariaDB does.
  *
  * @psalm-api
  */
 final class Json
 {
-    public const string TAG = "\x01json:";
-
+    private static ?string $tag = null;
 
     /**
-     * The document's value, or null when it is not JSON (a TAG in front is not part of it).
+     * What marks a text as a JSON function's result. Random for each process: a value a visitor sent could otherwise
+     * begin with it and pass for JSON.
+     *
+     * @psalm-impure
+     */
+    public static function tag(): string
+    {
+        return self::$tag ??= "\x01" . bin2hex(random_bytes(8)) . ':';
+    }
+
+    /**
+     * The document's value, or null when it is not JSON (a tag() in front is not part of it).
      *
      * @psalm-impure
      */
@@ -31,7 +41,7 @@ final class Json
             return null;
         }
 
-        return JsonParser::parse(str_starts_with($json, self::TAG) ? substr($json, strlen(self::TAG)) : $json);
+        return JsonParser::parse(str_starts_with($json, self::tag()) ? substr($json, strlen(self::tag())) : $json);
     }
 
     /**
@@ -126,7 +136,7 @@ final class Json
     }
 
     /**
-     * A SQL value as a JSON value: text as a string, numbers as numbers, NULL as null, a JSON function's result (TAG)
+     * A SQL value as a JSON value: text as a string, numbers as numbers, NULL as null, a JSON function's result (tag())
      * as itself.
      */
     public static function fromSql(mixed $value): JsonNode
@@ -138,7 +148,7 @@ final class Json
             return JsonNode::scalar((string) Values::text($value));
         }
         $text = (string) Values::text($value);
-        if (str_starts_with($text, self::TAG)) {
+        if (str_starts_with($text, self::tag())) {
             return self::parse($text) ?? JsonNode::scalar(self::quote($text));
         }
 

@@ -104,6 +104,20 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
     }
 
     /**
+     * In the MariaDB dialect a backslash starts an escape, as in MariaDB: left as it is, one before a quote would end
+     * the string, and the rest of the value would run as SQL.
+     *
+     * @psalm-impure
+     */
+    #[Override]
+    public function quote(string $string, int $type = \PDO::PARAM_STR): string|false
+    {
+        return $this->mariaDb
+            ? "'" . strtr($string, ['\\' => '\\\\', "'" => "''", "\0" => '\\0']) . "'"
+            : parent::quote($string, $type);
+    }
+
+    /**
      * Replaces LogsQueries' pass-through (a trait method, so no #[Override]).
      *
      * @psalm-impure
@@ -125,7 +139,7 @@ class Sqlite extends \Pdo\Sqlite implements LoggedPdo
         if (! isset($this->decimalColumns[$key])) {
             $this->decimalColumns[$key] = [];
             // straight to SQLite: not logged, not rewritten
-            $info = parent::query('PRAGMA table_info(' . $this->quote($table) . ')');
+            $info = parent::query('PRAGMA table_info(' . parent::quote($table) . ')');
             foreach ($info === false ? [] : $info->fetchAll(\PDO::FETCH_ASSOC) as $row) {
                 $scale = Decimal::scaleOf(is_string($row['type'] ?? null) ? $row['type'] : null);
                 if ($scale !== null) {

@@ -46,6 +46,9 @@ final class SyntaxWords
 
                 continue;
             }
+            if ($text === '-' && ($list->tokens[$index - 1][1] ?? '') === '-') {
+                $tokens[] = [Tokenizer::SPACE, ' ']; // 5--1 is 6 in MariaDB, and 5 with a comment in SQLite
+            }
             $tokens[] = self::token($list, $index, $type, $text);
         }
 

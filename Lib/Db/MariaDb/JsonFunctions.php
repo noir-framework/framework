@@ -8,7 +8,7 @@ namespace Noirapi\Lib\Db\MariaDb;
  * MariaDB's JSON reading functions for SQLite (docs/sqlite-mariadb.md): JSON_EXTRACT() (printed MariaDB's way;
  * several paths or a wildcard give an array), JSON_VALUE(), JSON_QUERY() (the text as written), JSON_UNQUOTE(),
  * JSON_LENGTH(), JSON_TYPE(), JSON_KEYS(), JSON_VALID() (JSON_CONTAINS(), JSON_CONTAINS_PATH(): JsonContains). A document that is not JSON gives
- * NULL. Their results that are JSON carry Json::TAG when the rewriter passes them to another JSON function.
+ * NULL. Their results that are JSON carry Json::tag() when the rewriter passes them to another JSON function.
  *
  * @psalm-api
  */
@@ -43,7 +43,7 @@ final class JsonFunctions
     {
         $text = Values::text($json);
 
-        return $text === null || str_starts_with($text, Json::TAG) ? $text : Json::TAG . $text;
+        return $text === null || str_starts_with($text, Json::tag()) ? $text : Json::tag() . $text;
     }
 
     /**
@@ -96,7 +96,7 @@ final class JsonFunctions
             return null;
         }
         $node = Json::parse($text);
-        $plain = str_starts_with($text, Json::TAG) ? substr($text, strlen(Json::TAG)) : $text;
+        $plain = str_starts_with($text, Json::tag()) ? substr($text, strlen(Json::tag())) : $text;
 
         return $node !== null && $node->type === JsonNode::STRING ? $node->text() : $plain;
     }

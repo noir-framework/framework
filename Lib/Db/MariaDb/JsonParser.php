@@ -14,6 +14,8 @@ use RuntimeException;
  */
 final class JsonParser
 {
+    /** Arrays and objects inside each other. Each level keeps its own text, so deeper ones would take all memory. */
+    private const int MAX_DEPTH = 64;
     private const string NUMBER = '/\G-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?/';
     /** What ends a run of plain characters in a string: its closing quote, an escape, or a control character. */
     private const string STOPS = "\"\\\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
@@ -34,14 +36,17 @@ final class JsonParser
         return $node !== null && $pos === strlen($json) ? $node : null;
     }
 
-    private static function value(string $json, int &$pos): ?JsonNode
+    private static function value(string $json, int &$pos, int $depth = 0): ?JsonNode
     {
+        if ($depth > self::MAX_DEPTH) {
+            return null;
+        }
         self::space($json, $pos);
         $char = $json[$pos] ?? '';
         $start = $pos;
         $node = match ($char) {
-            '{' => self::object($json, $pos),
-            '[' => self::array($json, $pos),
+            '{' => self::object($json, $pos, $depth + 1),
+            '[' => self::array($json, $pos, $depth + 1),
             default => self::literal($json, $pos),
         };
         if ($node === null || $node->type !== JsonNode::OBJECT && $node->type !== JsonNode::ARRAY) {
@@ -51,7 +56,7 @@ final class JsonParser
         return new JsonNode($node->type, substr($json, $start, $pos - $start), $node->members, $node->items);
     }
 
-    private static function object(string $json, int &$pos): ?JsonNode
+    private static function object(string $json, int &$pos, int $depth): ?JsonNode
     {
         $pos++;
         $members = [];
@@ -68,7 +73,7 @@ final class JsonParser
             if ($key === null || $key->type !== JsonNode::STRING || ($json[$pos++] ?? '') !== ':') {
                 return null;
             }
-            $value = self::value($json, $pos);
+            $value = self::value($json, $pos, $depth);
             if ($value === null) {
                 return null;
             }
@@ -80,7 +85,7 @@ final class JsonParser
         return $next === '}' ? new JsonNode(JsonNode::OBJECT, '', $members) : null;
     }
 
-    private static function array(string $json, int &$pos): ?JsonNode
+    private static function array(string $json, int &$pos, int $depth): ?JsonNode
     {
         $pos++;
         $items = [];
@@ -91,7 +96,7 @@ final class JsonParser
             return new JsonNode(JsonNode::ARRAY, '[]');
         }
         do {
-            $value = self::value($json, $pos);
+            $value = self::value($json, $pos, $depth);
             if ($value === null) {
                 return null;
             }

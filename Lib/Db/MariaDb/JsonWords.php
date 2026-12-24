@@ -10,7 +10,7 @@ namespace Noirapi\Lib\Db\MariaDb;
  *   SQLite's own json_extract(), json_valid(), ... stay SQLite's for SQL that is not rewritten (execNative(), and the
  *   triggers, CHECKs and indexes stored in the schema);
  * - a JSON function's result passed straight into another JSON function is wrapped in MARIADB_JSON(), which marks
- *   it as JSON (Json::TAG), so `JSON_OBJECT('a', JSON_ARRAY(1))` embeds the array instead of quoting it, as MariaDB
+ *   it as JSON (Json::tag()), so `JSON_OBJECT('a', JSON_ARRAY(1))` embeds the array instead of quoting it, as MariaDB
  *   does.
  *
  * @psalm-api
