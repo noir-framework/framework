@@ -53,7 +53,7 @@
         "phpunit/phpunit": "13.5.5",
         "rector/rector": "2.9.7",
         "squizlabs/php_codesniffer": "4.0.4",
-        "vimeo/psalm": "7.47.0"
+        "vimeo/psalm": "7.51.0"
     },
     "suggest": {
         "ext-memcached": "Memcached session handler (session.driver: memcached)",
